@@ -170,6 +170,17 @@ class AvatarController {
 
   static vm.Vector3 cameraPosition() => vm.Vector3(0, 0, 1.9);
 
+  /// Forget the current viewer without touching it (its widget is gone).
+  void detach() {
+    _lipTimer?.cancel();
+    _blinkTimer?.cancel();
+    _lipTimer = null;
+    _speaking = false;
+    _asset = null;
+    _viewer = null;
+    _morphEntities.clear();
+  }
+
   Future<void> dispose() async {
     _lipTimer?.cancel();
     _blinkTimer?.cancel();

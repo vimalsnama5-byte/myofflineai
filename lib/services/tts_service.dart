@@ -51,6 +51,7 @@ class TtsService {
     if (tokens == null) {
       throw StateError('TTS tokens.txt missing and cannot be generated');
     }
+    _tts?.free();
     _tts = sherpa.OfflineTts(
       sherpa.OfflineTtsConfig(
         model: sherpa.OfflineTtsModelConfig(

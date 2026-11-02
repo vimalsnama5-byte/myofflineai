@@ -6,7 +6,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:thermion_flutter/thermion_flutter.dart' show ThermionViewer;
 
 import '../models/model_catalog.dart';
+import 'app_settings.dart';
 import 'avatar_controller.dart';
+import 'knowledge_service.dart';
 import 'llm_service.dart';
 import 'memory_service.dart';
 import 'model_manager.dart';
@@ -22,13 +24,17 @@ class TranscriptEntry {
   const TranscriptEntry(this.role, this.text);
 }
 
-/// Coordinates the full voice loop:
-/// mic → whisper STT → llama.cpp reply → piper TTS → avatar lip sync.
+/// Coordinates chat, voice, memory and the offline knowledge features:
+/// mic → Whisper → (notes/docs retrieval) → llama.cpp → Piper → avatar.
 class AssistantController extends ChangeNotifier {
   final stt = SttService();
   final llm = LlmService();
   final tts = TtsService();
   final avatar = AvatarController();
+
+  MemoryService get _m => MemoryService.instance;
+  KnowledgeService get _k => KnowledgeService.instance;
+  AppSettings get _settings => AppSettings.instance;
 
   AssistantState state = AssistantState.initializing;
   String status = Strings.t('starting');
@@ -39,12 +45,44 @@ class AssistantController extends ChangeNotifier {
   final logs = <String>[];
   double micLevel = 0;
 
+  int? conversationId;
+  String conversationTitle = '';
+  List<Conversation> conversations = [];
+
+  /// True while a background task (summary, extraction…) is generating.
+  bool taskRunning = false;
+
+  /// True while recording a voice note (separate from chat listening).
+  bool recordingNote = false;
+
+  /// Bumped whenever notes/tasks/documents change so list screens refetch
+  /// only when needed (not on every mic-level tick).
+  int dataVersion = 0;
+
+  void bumpData() {
+    dataVersion++;
+    notifyListeners();
+  }
+
+  Future<void> importDocument(String path) async {
+    await _k.importFile(path);
+    bumpData();
+  }
+
+  Future<void> deleteDocument(int id) async {
+    await _m.deleteDocument(id);
+    _k.invalidate();
+    bumpData();
+  }
+
   StreamSubscription<void>? _playbackSub;
   File? _logFile;
 
   /// Completes when init() finishes (success or error) — the avatar waits
   /// on this so heavy native work never runs concurrently with model loads.
   final initDone = Completer<void>();
+
+  bool get isReady => state == AssistantState.ready;
 
   void log(String message) {
     final line =
@@ -54,55 +92,35 @@ class AssistantController extends ChangeNotifier {
     unawaited(_logFile?.writeAsString('$line\n', mode: FileMode.append));
   }
 
-  void _fail(String phase, Object e, {AssistantState next = AssistantState.ready}) {
+  void _fail(String phase, Object e,
+      {AssistantState next = AssistantState.ready}) {
     log('$phase failed: $e');
     error = '$phase: $e';
-    status = 'Error — $phase';
+    status = '${Strings.t('error')} — $phase';
     state = next;
     notifyListeners();
   }
 
+  // ---- lifecycle -----------------------------------------------------------
+
   Future<void> init() async {
     try {
-      await MemoryService.instance.init();
-      _language = await MemoryService.instance.getPref('language') ?? 'en';
+      await _m.init();
+      _language = await _m.getPref('language') ?? 'en';
       Strings.lang = _language;
-      voiceOutput =
-          (await MemoryService.instance.getPref('voiceOutput')) != '0';
-      await _restoreTranscript();
+      voiceOutput = (await _m.getPref('voiceOutput')) != '0';
       final docs = await getApplicationDocumentsDirectory();
       _logFile = File('${docs.path}/packet_ai.log');
       await File('${docs.path}/.init_in_progress').create(recursive: true);
       log('init() started');
 
-      for (final kind in ModelKind.values) {
-        final spec = await ModelManager.instance.activeSpec(kind);
-        if (spec == null) {
-          state = AssistantState.error;
-          error = 'Missing ${kind.name} model — open setup.';
-          notifyListeners();
-          return;
-        }
+      await refreshConversations();
+      if (conversations.isNotEmpty) {
+        await openConversation(conversations.first.id);
       }
 
-      status = Strings.t('load_stt');
-      notifyListeners();
-      await _loadStt();
-
-      status = Strings.t('load_tts');
-      notifyListeners();
-      await _loadTts();
-
-      status = Strings.t('load_llm');
-      notifyListeners();
-      await _loadLlm();
-
-      status = Strings.t('ready');
-      state = AssistantState.ready;
-      error = null;
-      notifyListeners();
+      await _loadModels();
       try {
-        final docs = await getApplicationDocumentsDirectory();
         await File('${docs.path}/.init_in_progress').delete();
         log('init() complete');
       } catch (_) {}
@@ -113,6 +131,50 @@ class AssistantController extends ChangeNotifier {
     }
   }
 
+  Future<void> _loadModels() async {
+    state = AssistantState.initializing;
+    for (final kind in ModelKind.values) {
+      if (await ModelManager.instance.activeSpec(kind) == null) {
+        state = AssistantState.error;
+        error = '${kind.name}: ${Strings.t('missing_model')}';
+        notifyListeners();
+        return;
+      }
+    }
+    status = Strings.t('load_stt');
+    notifyListeners();
+    await _loadStt();
+
+    status = Strings.t('load_tts');
+    notifyListeners();
+    log('Loading TTS');
+    await tts.loadModel(await _installDirFor(ModelKind.tts));
+    log('TTS ready');
+
+    status = Strings.t('load_llm');
+    notifyListeners();
+    log('Loading LLM');
+    final spec = (await ModelManager.instance.selectedSpec(ModelKind.llm))!;
+    await llm.loadModel(await _installDirFor(ModelKind.llm), spec.fileName);
+    log('LLM ready');
+
+    status = Strings.t('ready');
+    state = AssistantState.ready;
+    error = null;
+    notifyListeners();
+  }
+
+  /// Reload models after a selection change in Settings (no app restart).
+  Future<void> reloadModels() async {
+    if (stt.isListening) await stt.cancel();
+    await tts.stop();
+    try {
+      await _loadModels();
+    } catch (e) {
+      _fail('Reload', e, next: AssistantState.error);
+    }
+  }
+
   Future<Directory> _installDirFor(ModelKind kind) async =>
       (await ModelManager.instance
           .installDir((await ModelManager.instance.selectedSpec(kind))!))!;
@@ -120,7 +182,7 @@ class AssistantController extends ChangeNotifier {
   Future<void> _loadStt() async {
     log('Loading STT');
     stt.onSilenceTimeout = () {
-      if (state == AssistantState.listening) {
+      if (state == AssistantState.listening && !recordingNote) {
         unawaited(finishListening());
       }
     };
@@ -133,6 +195,8 @@ class AssistantController extends ChangeNotifier {
     log('STT ready (lang=$_language)');
   }
 
+  // ---- preferences ---------------------------------------------------------
+
   String _language = 'en';
   String get language => _language;
 
@@ -141,70 +205,114 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> setVoiceOutput(bool v) async {
     voiceOutput = v;
-    await MemoryService.instance.setPref('voiceOutput', v ? '1' : '0');
+    await _m.setPref('voiceOutput', v ? '1' : '0');
     notifyListeners();
   }
 
-  Future<void> _loadTts() async {
-    log('Loading TTS');
-    await tts.loadModel(await _installDirFor(ModelKind.tts));
-    log('TTS ready');
-  }
-
-  Future<void> _loadLlm() async {
-    log('Loading LLM');
-    final spec = (await ModelManager.instance.selectedSpec(ModelKind.llm))!;
-    await llm.loadModel(
-        await _installDirFor(ModelKind.llm), spec.fileName,
-        language: _language);
-    final history = await MemoryService.instance.recentMessages(limit: 12);
-    llm.seedHistory(
-        history.map((m) => (m.role, m.text)).toList());
-    log('LLM ready (${history.length} history messages)');
-  }
-
-  /// Called by the UI once the thermion viewer exists.
-  Future<void> attachAvatar(ThermionViewer viewer, String glbPath) async {
+  /// Switch language ('en' or 'ta'): UI strings, Whisper language and the
+  /// reply language all follow.
+  Future<void> setLanguage(String code) async {
+    if (code == _language) return;
+    _language = code;
+    Strings.lang = code;
+    if (isReady) status = Strings.t('ready');
+    await _m.setPref('language', code);
+    log('Language -> $code');
+    if (stt.isListening) await stt.cancel();
     try {
-      await avatar.attach(viewer, glbPath);
-      avatarError = null;
-      log('Avatar attached');
+      await stt.loadModel(await _installDirFor(ModelKind.stt), language: code);
     } catch (e) {
-      avatarError = e.toString();
-      log('Avatar attach failed: $e');
-      notifyListeners();
+      log('STT reload failed: $e');
     }
+    _settings.refresh();
+    notifyListeners();
   }
 
-  Future<void> _restoreTranscript() async {
-    final history = await MemoryService.instance.recentMessages();
+  String get _system => LlmService.systemPrompt(
+        language: _language,
+        style: _settings.responseStyle,
+        customInstructions: _settings.customInstructions,
+      );
+
+  // ---- conversations -------------------------------------------------------
+
+  Future<void> refreshConversations({String query = ''}) async {
+    conversations = await _m.listConversations(query: query);
+    notifyListeners();
+  }
+
+  Future<void> openConversation(int id) async {
+    conversationId = id;
+    conversationTitle =
+        conversations.where((c) => c.id == id).firstOrNull?.title ?? '';
+    final msgs = await _m.messagesFor(id);
     transcript
       ..clear()
-      ..addAll(history.map((m) => TranscriptEntry(m.role, m.text)));
+      ..addAll(msgs.map((m) => TranscriptEntry(m.role, m.text)));
+    notifyListeners();
   }
 
-  /// Text-input path — same assistant turn, just no microphone.
+  /// Starts an empty chat; the DB row is created on the first message.
+  void newConversation() {
+    conversationId = null;
+    conversationTitle = '';
+    transcript.clear();
+    notifyListeners();
+  }
+
+  Future<void> renameConversation(int id, String title) async {
+    await _m.renameConversation(id, title);
+    if (id == conversationId) conversationTitle = title;
+    await refreshConversations();
+  }
+
+  Future<void> deleteConversation(int id) async {
+    await _m.deleteConversation(id);
+    if (id == conversationId) newConversation();
+    await refreshConversations();
+  }
+
+  Future<int> _ensureConversation(String firstMessage) async {
+    if (conversationId != null) return conversationId!;
+    final title = firstMessage.length > 40
+        ? '${firstMessage.substring(0, 40)}…'
+        : firstMessage;
+    conversationId = await _m.createConversation(title);
+    conversationTitle = title;
+    await refreshConversations();
+    return conversationId!;
+  }
+
+  Future<void> clearMemory() async {
+    await _m.clearHistory();
+    newConversation();
+    await refreshConversations();
+  }
+
+  // ---- chat ----------------------------------------------------------------
+
+  bool get canSend =>
+      (state == AssistantState.ready || state == AssistantState.error) &&
+      !taskRunning &&
+      !recordingNote &&
+      llm.isLoaded;
+
   Future<void> sendText(String text) async {
     final t = text.trim();
-    if (t.isEmpty) return;
-    if (state != AssistantState.ready && state != AssistantState.error) {
-      return;
-    }
+    if (t.isEmpty || !canSend) return;
     state = AssistantState.thinking;
     status = Strings.t('thinking');
     notifyListeners();
     await _runTurn(t);
   }
 
-  /// Toggle listening on/off.
   Future<void> toggleMic() async {
     if (state == AssistantState.listening) {
       await finishListening();
-    } else if (state == AssistantState.ready ||
-        state == AssistantState.error) {
-      await startListening();
     } else if (state == AssistantState.speaking) {
       await interrupt();
+    } else if (canSend) {
+      await startListening();
     }
   }
 
@@ -229,13 +337,11 @@ class AssistantController extends ChangeNotifier {
     unawaited(avatar.poke());
   }
 
-  /// Stop the mic, transcribe, and run the assistant turn.
   Future<void> finishListening() async {
     if (state != AssistantState.listening) return;
     state = AssistantState.thinking;
     status = Strings.t('transcribing');
     notifyListeners();
-
     String text;
     try {
       text = await stt.stopAndTranscribe();
@@ -255,53 +361,90 @@ class AssistantController extends ChangeNotifier {
   Future<void> interrupt() async {
     await tts.stop();
     await avatar.stopSpeaking();
-    await stt.cancel();
+    if (!recordingNote) await stt.cancel();
     state = AssistantState.ready;
     status = Strings.t('ready');
     notifyListeners();
   }
 
+  static final _rememberRe = RegExp(
+      r'^\s*(please\s+)?(remember|note that|நினைவில் வை|நினைவில் கொள்)[\s:,]+(.+)$',
+      caseSensitive: false,
+      dotAll: true);
+
   Future<void> _runTurn(String userText) async {
+    final history = transcript.map((e) => (e.role, e.text)).toList();
+    final convId = await _ensureConversation(userText);
     transcript.add(TranscriptEntry('user', userText));
-    await MemoryService.instance.addMessage('user', userText);
-    status = Strings.t('thinking');
+    await _m.addMessage(convId, 'user', userText);
     notifyListeners();
+
+    // "Remember …" — store directly to personal memory, no LLM needed.
+    final remember = _rememberRe.firstMatch(userText);
+    if (remember != null) {
+      final fact = remember.group(3)!.trim();
+      await saveNote(fact, kind: 'memory');
+      await _finishReply(convId, Strings.t('remembered'));
+      return;
+    }
+
+    String? context;
+    if (_settings.useKnowledge) {
+      try {
+        final hits = await _k.search(userText);
+        if (hits.isNotEmpty) context = KnowledgeService.formatContext(hits);
+        if (context != null) log('Knowledge: ${hits.length} hits');
+      } catch (e) {
+        log('Knowledge search failed: $e');
+      }
+    }
 
     String reply;
     try {
       final buf = StringBuffer();
       partialReply = '';
-      await for (final delta in llm.respond(userText)) {
+      await for (final delta in llm.respond(
+        system: _system,
+        history: history,
+        userText: userText,
+        context: context,
+      )) {
         buf.write(delta);
         partialReply = buf.toString();
         notifyListeners();
       }
       reply = buf.toString().trim();
     } catch (e) {
-      _fail('Brain', e);
       partialReply = null;
+      _fail('Brain', e);
       return;
     } finally {
       partialReply = null;
     }
-    if (reply.isEmpty) reply = "I'm not sure what to say.";
-    transcript.add(TranscriptEntry('assistant', reply));
-    await MemoryService.instance.addMessage('assistant', reply);
+    if (reply.isEmpty) reply = Strings.t('no_answer');
+    await _finishReply(convId, reply);
+  }
 
+  Future<void> _finishReply(int convId, String reply) async {
+    transcript.add(TranscriptEntry('assistant', reply));
+    await _m.addMessage(convId, 'assistant', reply);
     if (!voiceOutput) {
       state = AssistantState.ready;
       status = Strings.t('ready');
       notifyListeners();
       return;
     }
+    await speak(reply);
+  }
 
+  /// Speak [text] with TTS + avatar lip sync (also used by the 🔊 button).
+  Future<void> speak(String text) async {
     status = Strings.t('synth_voice');
     state = AssistantState.speaking;
     notifyListeners();
-
     SpeechResult? speech;
     try {
-      speech = await tts.synthesize(reply);
+      speech = await tts.synthesize(text);
     } catch (e) {
       _fail('Voice', e);
       return;
@@ -312,62 +455,317 @@ class AssistantController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-
-    final envelope = tts.amplitudeEnvelope(speech.samples, speech.sampleRate);
-    avatar.startSpeaking(envelope);
+    status = Strings.t('speaking');
+    notifyListeners();
+    avatar.startSpeaking(tts.amplitudeEnvelope(speech.samples, speech.sampleRate));
     await tts.play(speech);
 
-    await _playbackSub?.cancel();
-    _playbackSub = tts.onComplete.listen((_) async {
-      await avatar.stopSpeaking();
+    void done() {
+      if (state != AssistantState.speaking) return;
+      unawaited(avatar.stopSpeaking());
       state = AssistantState.ready;
       status = Strings.t('ready');
       notifyListeners();
-    });
-    // Fallback in case onComplete never fires.
-    unawaited(Future.delayed(speech.duration + const Duration(seconds: 2),
-        () async {
-      if (state == AssistantState.speaking) {
-        await avatar.stopSpeaking();
-        state = AssistantState.ready;
-        status = Strings.t('ready');
-        notifyListeners();
-      }
-    }));
-  }
-
-  /// Switch assistant language ('en' or 'ta'). Rebuilds the recognizer
-  /// and the LLM system prompt; takes effect immediately.
-  Future<void> setLanguage(String code) async {
-    if (code == _language) return;
-    _language = code;
-    Strings.lang = code;
-    await MemoryService.instance.setPref('language', code);
-    log('Language -> $code');
-    llm.updateLanguage(code);
-    if (stt.isListening) await stt.cancel();
-    try {
-      await stt.loadModel(await _installDirFor(ModelKind.stt),
-          language: code);
-    } catch (e) {
-      log('STT reload failed: $e');
     }
-    notifyListeners();
+
+    await _playbackSub?.cancel();
+    _playbackSub = tts.onComplete.listen((_) => done());
+    unawaited(Future.delayed(
+        speech.duration + const Duration(seconds: 2), done));
   }
 
-  Future<void> clearMemory() async {
-    await MemoryService.instance.clearHistory();
-    llm.clearHistory();
-    transcript.clear();
-    notifyListeners();
+  // ---- notes & tasks -------------------------------------------------------
+
+  Future<int> saveNote(String body, {String kind = 'note', String? title}) async {
+    final t = title ??
+        (body.length > 50 ? '${body.substring(0, 50).trim()}…' : body.trim());
+    final id = await _m.addNote(t, body, kind);
+    _k.invalidate();
+    bumpData();
+    return id;
   }
 
-  /// Path of the currently selected avatar GLB.
+  Future<void> updateNote(int id, String title, String body) async {
+    await _m.updateNote(id, title, body);
+    _k.invalidate();
+    bumpData();
+  }
+
+  Future<void> deleteNote(int id) async {
+    await _m.deleteNote(id);
+    _k.invalidate();
+    bumpData();
+  }
+
+  // ---- voice notes ---------------------------------------------------------
+
+  Future<bool> startVoiceNote() async {
+    if (!canSend) return false;
+    bool ok;
+    try {
+      ok = await stt.startListening(autoStop: false);
+    } catch (e) {
+      _fail('Microphone', e);
+      return false;
+    }
+    if (!ok) {
+      status = Strings.t('mic_denied');
+      notifyListeners();
+      return false;
+    }
+    recordingNote = true;
+    notifyListeners();
+    return true;
+  }
+
+  /// Stops recording, transcribes and saves a voice note. Returns its text.
+  Future<String?> stopVoiceNote() async {
+    if (!recordingNote) return null;
+    taskRunning = true;
+    status = Strings.t('transcribing');
+    notifyListeners();
+    try {
+      final text = await stt.stopAndTranscribe();
+      if (text.isEmpty) return '';
+      final stamp = DateTime.now();
+      await saveNote(text,
+          kind: 'voice',
+          title: '${Strings.t('voice_note')} '
+              '${stamp.day}/${stamp.month} '
+              '${stamp.hour.toString().padLeft(2, '0')}:'
+              '${stamp.minute.toString().padLeft(2, '0')}');
+      return text;
+    } catch (e) {
+      _fail('Transcribe', e);
+      return null;
+    } finally {
+      recordingNote = false;
+      taskRunning = false;
+      if (state == AssistantState.ready) status = Strings.t('ready');
+      notifyListeners();
+    }
+  }
+
+  // ---- background tasks ----------------------------------------------------
+
+  /// Tracks [taskRunning] (pausing chat input) around a task stream.
+  /// Delta streams become cumulative; pass [cumulative] when they already are.
+  Stream<String> _track(Stream<String> s, {bool cumulative = false}) async* {
+    taskRunning = true;
+    notifyListeners();
+    final b = StringBuffer();
+    try {
+      await for (final piece in s) {
+        if (cumulative) {
+          yield piece;
+        } else {
+          b.write(piece);
+          yield b.toString();
+        }
+      }
+    } finally {
+      taskRunning = false;
+      notifyListeners();
+    }
+  }
+
+  Stream<String> _task(String instruction, String content,
+          {int maxTokens = 512}) =>
+      llm.task(
+          instruction: instruction,
+          content: content,
+          language: _language,
+          maxTokens: maxTokens);
+
+  static const _partChars = 2500;
+
+  /// Summarize long text map-reduce style: ≤4 parts, then combine.
+  Stream<String> _summarizeLong(String text, String instruction) async* {
+    if (text.length <= _partChars * 2) {
+      yield* _task(instruction, text, maxTokens: 600);
+      return;
+    }
+    final partsCount = (text.length / _partChars).ceil().clamp(2, 4);
+    final step = text.length ~/ partsCount;
+    final partials = <String>[];
+    for (var i = 0; i < partsCount; i++) {
+      final start = i * step;
+      final end = (start + _partChars).clamp(0, text.length);
+      yield '\u200B${Strings.t('reading_part')} ${i + 1}/$partsCount…';
+      partials.add(await llm.collect(_task(
+          'Summarize this part of a document in 3-5 bullet points.',
+          text.substring(start, end),
+          maxTokens: 300)));
+    }
+    yield '\u200B';
+    yield* _task(instruction, partials.join('\n'), maxTokens: 600);
+  }
+
+  /// UI-facing cumulative stream. Progress messages start with U+200B.
+  Stream<String> summarizeDocument(int docId) async* {
+    final text = await _m.documentContent(docId);
+    yield* _track(
+        _progressAware(_summarizeLong(text,
+            'Write a clear summary with the key points as "-" bullets.')),
+        cumulative: true);
+  }
+
+  Stream<String> extractKeyInfo(int docId) async* {
+    final text = await _m.documentContent(docId);
+    yield* _track(
+        _progressAware(_summarizeLong(
+            text,
+            'Extract the important information: names, dates, numbers, '
+            'decisions and deadlines, as "-" bullets.')),
+        cumulative: true);
+  }
+
+  static String _clip(String s, int n) => s.length > n ? s.substring(0, n) : s;
+
+  Stream<String> askDocument(int docId, String question) async* {
+    final hits = await _k.search(question, k: 4, docId: docId);
+    final content = hits.isEmpty
+        ? await _m.documentContent(docId)
+        : KnowledgeService.formatContext(hits, maxChars: 3000);
+    yield* _track(_task(
+        'Answer the question using only this document text. If the answer '
+        'is not in it, say so.\nQuestion: $question',
+        _clip(content, 3000)));
+  }
+
+  Stream<String> compareDocuments(
+      int a, int b, String nameA, String nameB) async* {
+    Future<String> digest(int id) async {
+      final t = await _m.documentContent(id);
+      if (t.length <= 2000) return t;
+      return llm.collect(_task('Summarize this document in 6-8 bullet points.',
+          _clip(t, _partChars * 2),
+          maxTokens: 350));
+    }
+
+    yield* _track(cumulative: true, _progressAware(() async* {
+      yield '\u200B${Strings.t('reading_part')} 1/2…';
+      final da = await digest(a);
+      yield '\u200B${Strings.t('reading_part')} 2/2…';
+      final db = await digest(b);
+      yield '\u200B';
+      yield* _task(
+          'Compare document A and document B. List the main similarities '
+          'and the main differences as "-" bullets.',
+          'Document A ($nameA):\n$da\n\nDocument B ($nameB):\n$db',
+          maxTokens: 600);
+    }()));
+  }
+
+  /// Rewrites raw text (voice note, chat) into structured notes.
+  Stream<String> notesFromText(String text) => _track(_task(
+      'Turn this into clean, organized notes with a short title line and '
+      '"-" bullets for the key points.',
+      _clip(text, 5000),
+      maxTokens: 600));
+
+  /// Extracts action items from [text] into the tasks list.
+  Future<List<String>> extractTasks(String text, {int? noteId}) async {
+    taskRunning = true;
+    notifyListeners();
+    try {
+      final out = await llm.collect(_task(
+          'List every action item or task in this text, one per line, each '
+          'starting with "- ". If there are none, reply exactly NONE.',
+          _clip(text, 5000),
+          maxTokens: 400));
+      final tasks = out
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => RegExp(r'^([-*•]|\d+[.)])\s+').hasMatch(l))
+          .map((l) => l.replaceFirst(RegExp(r'^([-*•]|\d+[.)])\s+'), '').trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+      for (final t in tasks) {
+        await _m.addTask(t, noteId: noteId);
+      }
+      return tasks;
+    } finally {
+      taskRunning = false;
+      bumpData();
+    }
+  }
+
+  String get conversationText => transcript
+      .map((e) => '${e.role == 'user' ? 'Me' : 'Assistant'}: ${e.text}')
+      .join('\n');
+
+  /// Summary of today's chats, notes and tasks.
+  Stream<String> dailySummary() async* {
+    final now = DateTime.now();
+    final since = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    final msgs = await _m.messagesSince(since);
+    final notes = await _m.listNotes(since: since);
+    final tasks = await _m.listTasks();
+    final b = StringBuffer();
+    if (notes.isNotEmpty) {
+      b.writeln('Notes today:');
+      for (final n in notes.where((n) => n.kind != 'summary')) {
+        b.writeln('- ${n.title}: ${n.body}');
+      }
+    }
+    if (tasks.isNotEmpty) {
+      b.writeln('Tasks:');
+      for (final t in tasks.take(30)) {
+        b.writeln('- [${t.done ? 'done' : 'open'}] ${t.text}');
+      }
+    }
+    if (msgs.isNotEmpty) {
+      b.writeln('Conversations today:');
+      for (final m in msgs.where((m) => m.role == 'user')) {
+        b.writeln('- ${m.text}');
+      }
+    }
+    final content = b.toString();
+    if (content.trim().isEmpty) {
+      yield Strings.t('nothing_today');
+      return;
+    }
+    yield* _track(_task(
+        'Write a short daily summary: what I worked on, key notes, open '
+        'tasks and suggested next steps. Use "-" bullets.',
+        _clip(content, 6000),
+        maxTokens: 600));
+  }
+
+  /// Passes progress markers (U+200B prefix) through untouched and makes the
+  /// final answer cumulative on its own.
+  Stream<String> _progressAware(Stream<String> s) async* {
+    final b = StringBuffer();
+    await for (final piece in s) {
+      if (piece.startsWith('\u200B')) {
+        b.clear();
+        if (piece.length > 1) yield piece;
+      } else {
+        b.write(piece);
+        yield b.toString();
+      }
+    }
+  }
+
+  // ---- avatar --------------------------------------------------------------
+
+  Future<void> attachAvatar(ThermionViewer viewer, String glbPath) async {
+    try {
+      await avatar.attach(viewer, glbPath);
+      avatarError = null;
+      log('Avatar attached');
+    } catch (e) {
+      avatarError = e.toString();
+      log('Avatar attach failed: $e');
+      notifyListeners();
+    }
+  }
+
   Future<String?> avatarGlbPath() async {
     final spec = await ModelManager.instance.activeSpec(ModelKind.avatar);
     if (spec == null) return null;
-    final f = await ModelManager.instance.payloadFile(spec);
-    return f.path;
+    return (await ModelManager.instance.payloadFile(spec)).path;
   }
 
   @override

@@ -3,54 +3,101 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
+import 'services/app_settings.dart';
+import 'services/memory_service.dart';
 import 'services/model_manager.dart';
+import 'services/strings.dart';
+import 'ui/app_shell.dart';
 import 'ui/crash_screen.dart';
-import 'ui/home_screen.dart';
 import 'ui/setup_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   sherpa.initBindings();
+  await MemoryService.instance.init();
+  await AppSettings.instance.load();
+  Strings.lang = await MemoryService.instance.getPref('language') ?? 'en';
   runApp(const PacketAiApp());
 }
 
-class PacketAiApp extends StatelessWidget {
+const _seed = Color(0xFF1E9E55);
+
+ThemeData _theme(Brightness b) {
+  final scheme = ColorScheme.fromSeed(seedColor: _seed, brightness: b);
+  return ThemeData(
+    colorScheme: scheme,
+    useMaterial3: true,
+    scaffoldBackgroundColor:
+        b == Brightness.light ? Colors.white : scheme.surface,
+    appBarTheme: AppBarTheme(
+      backgroundColor: b == Brightness.light ? Colors.white : scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: TextStyle(
+          fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor:
+          b == Brightness.light ? Colors.white : scheme.surfaceContainer,
+      indicatorColor: scheme.primaryContainer,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(24),
+        borderSide: BorderSide.none,
+      ),
+    ),
+  );
+}
+
+typedef _Boot = ({bool installed, bool crashed, File marker, File? log});
+
+class PacketAiApp extends StatefulWidget {
   const PacketAiApp({super.key});
 
   @override
+  State<PacketAiApp> createState() => _PacketAiAppState();
+}
+
+class _PacketAiAppState extends State<PacketAiApp> {
+  // Created once — theme/language rebuilds must not re-run startup (that
+  // would recreate the shell and unload the models).
+  late final Future<_Boot> _boot = () async {
+    final (marker, log) = await CrashScreen.detect();
+    return (
+      installed: await ModelManager.instance.allInstalled,
+      crashed: await marker.exists(),
+      marker: marker,
+      log: log,
+    );
+  }();
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Packet AI',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF6C63FF),
-          brightness: Brightness.dark,
+    return ListenableBuilder(
+      listenable: AppSettings.instance,
+      builder: (context, _) => MaterialApp(
+        title: 'Packet AI',
+        debugShowCheckedModeBanner: false,
+        theme: _theme(Brightness.light),
+        darkTheme: _theme(Brightness.dark),
+        themeMode: AppSettings.instance.themeMode,
+        home: FutureBuilder<_Boot>(
+          future: _boot,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done ||
+                snap.data == null) {
+              return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()));
+            }
+            final d = snap.data!;
+            if (d.installed && d.crashed) {
+              return CrashScreen(markerFile: d.marker, logFile: d.log);
+            }
+            return d.installed ? const AppShell() : const SetupScreen();
+          },
         ),
-        useMaterial3: true,
-      ),
-      home: FutureBuilder<({bool installed, bool crashed, File marker, File? log})>(
-        future: () async {
-          final (marker, log) = await CrashScreen.detect();
-          return (
-            installed: await ModelManager.instance.allInstalled,
-            crashed: await marker.exists(),
-            marker: marker,
-            log: log,
-          );
-        }(),
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done ||
-              snap.data == null) {
-            return const Scaffold(
-                body: Center(child: CircularProgressIndicator()));
-          }
-          final d = snap.data!;
-          if (d.installed && d.crashed) {
-            return CrashScreen(markerFile: d.marker, logFile: d.log);
-          }
-          return d.installed ? const HomeScreen() : const SetupScreen();
-        },
       ),
     );
   }

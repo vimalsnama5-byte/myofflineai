@@ -14,8 +14,8 @@ import 'model_manager.dart';
 /// A lightweight energy VAD auto-finishes after ~1.4 s of trailing silence.
 class SttService {
   sherpa.OfflineRecognizer? _recognizer;
-  sherpa.OfflineStream? _stream;
   AudioRecorder? _recorder;
+  bool _autoStop = true;
   StreamSubscription<Uint8List>? _micSub;
   final _pending = <Float32List>[];
 
@@ -61,14 +61,15 @@ class SttService {
     );
   }
 
-  Future<bool> startListening() async {
+  /// [autoStop] ends the take after trailing silence (chat); voice notes
+  /// pass false and stop explicitly.
+  Future<bool> startListening({bool autoStop = true}) async {
     final recognizer = _recognizer;
     if (recognizer == null) throw StateError('STT model not loaded');
     _recorder ??= AudioRecorder();
     if (!await _recorder!.hasPermission()) return false;
 
-    _stream?.free();
-    _stream = recognizer.createStream();
+    _autoStop = autoStop;
     _pending.clear();
     _silenceMs = 0;
     _heardSpeech = false;
@@ -90,7 +91,6 @@ class SttService {
   void _onMicData(Uint8List chunk) {
     final samples = _pcm16ToFloat(chunk);
     _pending.add(samples);
-    _stream?.acceptWaveform(samples: samples, sampleRate: _sampleRate);
 
     // RMS of this chunk for VAD + mic level UI.
     var sum = 0.0;
@@ -106,7 +106,7 @@ class SttService {
       _silenceMs = 0;
     } else if (_heardSpeech) {
       _silenceMs += ms;
-      if (_silenceMs > _silenceLimitMs) {
+      if (_autoStop && _silenceMs > _silenceLimitMs) {
         _silenceMs = 0;
         _heardSpeech = false;
         onSilenceTimeout?.call();
@@ -117,27 +117,52 @@ class SttService {
     }
   }
 
+  /// Whisper only handles ~30 s per pass, so long takes are decoded in
+  /// 28 s segments and joined.
+  static const _segmentSamples = _sampleRate * 28;
+
   Future<String> stopAndTranscribe() async {
     await _micSub?.cancel();
     _micSub = null;
     await _recorder?.stop();
-    final stream = _stream;
     final recognizer = _recognizer;
-    if (stream == null || recognizer == null) return '';
-    recognizer.decode(stream);
-    final text = recognizer.getResult(stream).text.trim();
-    stream.free();
-    _stream = null;
+    if (recognizer == null) return '';
+    final total = _pending.fold<int>(0, (n, s) => n + s.length);
+    final all = Float32List(total);
+    var o = 0;
+    for (final s in _pending) {
+      all.setAll(o, s);
+      o += s.length;
+    }
     _pending.clear();
-    return text;
+
+    final parts = <String>[];
+    for (var start = 0; start < total; start += _segmentSamples) {
+      final end = start + _segmentSamples > total
+          ? total
+          : start + _segmentSamples;
+      if (end - start < _sampleRate ~/ 2) break; // skip <0.5 s tails
+      final stream = recognizer.createStream();
+      try {
+        stream.acceptWaveform(
+            samples: Float32List.sublistView(all, start, end),
+            sampleRate: _sampleRate);
+        recognizer.decode(stream);
+        final t = recognizer.getResult(stream).text.trim();
+        if (t.isNotEmpty) parts.add(t);
+      } finally {
+        stream.free();
+      }
+      // Let the UI breathe between segments.
+      await Future<void>.delayed(Duration.zero);
+    }
+    return parts.join(' ');
   }
 
   Future<void> cancel() async {
     await _micSub?.cancel();
     _micSub = null;
     await _recorder?.stop();
-    _stream?.free();
-    _stream = null;
     _pending.clear();
   }
 

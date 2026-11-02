@@ -46,6 +46,9 @@ dependencies:
   path: ^1.9.1
   vector_math: ^2.4.3
   android_intent_plus: ^6.1.0
+  pdfrx: 2.9.0
+  archive: 4.5.2
+  xml: 7.0.1
 
 dev_dependencies:
   flutter_test:

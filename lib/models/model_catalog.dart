@@ -50,6 +50,7 @@ class ModelSpec {
     if (sizeBytes >= 1 << 30) {
       return '${(sizeBytes / (1 << 30)).toStringAsFixed(1)} GB';
     }
+    if (sizeBytes < 1 << 20) return '${(sizeBytes / 1024).toStringAsFixed(0)} KB';
     return '${(sizeBytes / (1 << 20)).toStringAsFixed(0)} MB';
   }
 }

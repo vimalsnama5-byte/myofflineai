@@ -8,11 +8,14 @@ import '../models/model_catalog.dart';
 import '../services/download_service.dart';
 import '../services/model_manager.dart';
 import '../services/strings.dart';
-import 'home_screen.dart';
+import 'app_shell.dart';
 
 /// First-run screen: pick one spec per model kind and download it.
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key});
+  /// Opened from Settings: "Launch" pops back (models reload in place)
+  /// instead of starting a second app shell.
+  final bool fromSettings;
+  const SetupScreen({super.key, this.fromSettings = false});
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -49,11 +52,42 @@ class _SetupScreenState extends State<SetupScreen> {
         _installed[spec.id] = await ModelManager.instance.isInstalled(spec);
       }
     }
+    _installed[kCustomAvatarSpec.id] =
+        await (await ModelManager.instance.payloadFile(kCustomAvatarSpec))
+            .exists();
     if (mounted) setState(() {});
   }
 
+  /// Picked spec if installed, otherwise the first installed one.
+  String? _usableFor(ModelKind kind) {
+    if (_installed[_picked[kind]] == true) return _picked[kind];
+    final ids = [
+      ...specsFor(kind).map((s) => s.id),
+      if (kind == ModelKind.avatar) kCustomAvatarSpec.id,
+    ];
+    for (final id in ids) {
+      if (_installed[id] == true) return id;
+    }
+    return null;
+  }
+
+  /// Ready when every part has at least one installed model — the selected
+  /// radio doesn't have to be the downloaded one.
   bool get _allReady =>
-      ModelKind.values.every((k) => _installed[_picked[k]] == true);
+      ModelKind.values.every((k) => _usableFor(k) != null);
+
+  Future<void> _launch() async {
+    for (final kind in ModelKind.values) {
+      await ModelManager.instance.select(kind, _usableFor(kind)!);
+    }
+    if (!mounted) return;
+    if (widget.fromSettings) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const AppShell()));
+  }
 
   Future<void> _startDownload(ModelSpec spec) async {
     setState(() {
@@ -106,11 +140,12 @@ class _SetupScreenState extends State<SetupScreen> {
         children: [
           Text(
             Strings.t('setup_intro'),
-            style: const TextStyle(color: Colors.white70),
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           if (!_externalOk)
             Card(
-              color: Colors.deepPurple.shade900,
+              color: Theme.of(context).colorScheme.secondaryContainer,
               margin: const EdgeInsets.only(top: 12),
               child: ListTile(
                 leading: const Icon(Icons.sd_card),
@@ -146,12 +181,13 @@ class _SetupScreenState extends State<SetupScreen> {
               )),
           const SizedBox(height: 24),
           FilledButton.icon(
-            onPressed: _allReady && !_busy
-                ? () => Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(builder: (_) => const HomeScreen()))
-                : null,
+            onPressed: _allReady && !_busy ? _launch : null,
             icon: const Icon(Icons.rocket_launch),
-            label: Text(_allReady ? Strings.t('launch') : Strings.t('download_all')),
+            label: Text(!_allReady
+                ? Strings.t('download_all')
+                : (widget.fromSettings
+                    ? Strings.t('apply')
+                    : Strings.t('launch'))),
           ),
         ],
         ),
@@ -233,8 +269,11 @@ class _SetupScreenState extends State<SetupScreen> {
                   children: [
                     Expanded(
                       child: Text(status ?? '',
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.white54)),
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant)),
                     ),
                     TextButton(
                       onPressed: _busy ? null : () => _startDownload(spec),

@@ -1,28 +1,47 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:llamadart/llamadart.dart';
 
-/// llama.cpp-backed offline chat brain via llamadart.
+/// llama.cpp-backed offline brain via llamadart.
 ///
-/// Wraps [LlamaEngine] (GGUF file load) and a [ChatSession] that keeps
-/// multi-turn history with the model's own chat template.
+/// History is owned by the caller (per conversation) so retrieved context
+/// can be attached to the current turn only. All generation is serialized
+/// through [_lock] — chat turns and background tasks never overlap.
 class LlmService {
   LlamaEngine? _engine;
-  ChatSession? _session;
+  Future<void> _lock = Future.value();
 
-  bool get isLoaded => _engine != null && _session != null;
+  bool get isLoaded => _engine != null;
 
-  static String _systemPromptFor(String language) => language == 'ta'
-      ? 'You are Packet, a friendly on-device voice assistant. '
-          'Always reply in Tamil (தமிழ்). '
-          'Reply in one or two short spoken sentences. No markdown, no emoji, '
-          'no lists — plain conversational text only.'
-      : 'You are Packet, a friendly on-device voice assistant. '
-          'Reply in one or two short spoken sentences. No markdown, no emoji, '
-          'no lists — plain conversational text only.';
+  static const contextSize = 4096;
 
-  Future<void> loadModel(Directory modelDir, String fileName,
-      {String language = 'en'}) async {
+  /// Rough budget for history+prompt, leaving room for the reply.
+  static const _promptCharBudget = 7000;
+
+  static String systemPrompt({
+    required String language,
+    required String style,
+    required String customInstructions,
+  }) {
+    final b = StringBuffer(
+        'You are Packet, a private on-device personal assistant. '
+        'You run fully offline. ');
+    b.write(switch (style) {
+      'concise' => 'Answer in 1-3 short sentences. ',
+      'detailed' => 'Give thorough, well-structured answers. ',
+      'friendly' => 'Be warm and conversational, keep answers short. ',
+      _ => 'Answer clearly and helpfully in a short paragraph. ',
+    });
+    b.write('Use plain text; simple "-" bullet lists are fine; no tables. ');
+    if (language == 'ta') b.write('Always reply in Tamil (தமிழ்). ');
+    if (customInstructions.trim().isNotEmpty) {
+      b.write('User preferences: ${customInstructions.trim()} ');
+    }
+    return b.toString();
+  }
+
+  Future<void> loadModel(Directory modelDir, String fileName) async {
     final gguf = File('${modelDir.path}${Platform.pathSeparator}$fileName');
     if (!await gguf.exists()) {
       throw StateError('GGUF model not found: ${gguf.path}');
@@ -31,61 +50,105 @@ class LlmService {
     _engine = await LlamaEngine.load(
       LlamaModel(ModelSource.path(gguf.path)),
       params: const ModelParams(
-        contextSize: 2048,
+        contextSize: contextSize,
         device: ComputeDevice.cpu,
         numberOfThreads: 4,
         useMmap: true,
       ),
     );
-    _session = ChatSession(_engine!, systemPrompt: _systemPromptFor(language));
   }
 
-  /// Restore persisted history into the session (roles user/assistant only).
-  void seedHistory(List<(String, String)> messages) {
-    final session = _session;
-    if (session == null) return;
-    session.reset(keepSystemPrompt: true);
-    for (final (role, text) in messages) {
-      session.addMessage(
+  /// Streams a chat reply as text deltas.
+  /// [history] is (role, text) oldest→newest, excluding [userText].
+  /// [context] (retrieved notes/docs) is attached to this turn only.
+  Stream<String> respond({
+    required String system,
+    required List<(String, String)> history,
+    required String userText,
+    String? context,
+    int maxTokens = 768,
+  }) {
+    final turn = context == null || context.isEmpty
+        ? userText
+        : 'Relevant information from my notes and documents:\n$context\n\n'
+            'Using it only if relevant, answer: $userText';
+    // Keep the newest history that fits the budget.
+    var used = system.length + turn.length;
+    final kept = <(String, String)>[];
+    for (final m in history.reversed) {
+      used += m.$2.length;
+      if (used > _promptCharBudget || kept.length >= 12) break;
+      kept.insert(0, m);
+    }
+    return _generate([
+      LlamaChatMessage.fromText(role: LlamaChatRole.system, text: system),
+      for (final (role, text) in kept)
         LlamaChatMessage.fromText(
           role: role == 'user' ? LlamaChatRole.user : LlamaChatRole.assistant,
           text: text,
         ),
-      );
-    }
+      LlamaChatMessage.fromText(role: LlamaChatRole.user, text: turn),
+    ], maxTokens);
   }
 
-  void clearHistory() => _session?.reset(keepSystemPrompt: true);
-
-  /// Swap the language mid-session without reloading the model.
-  void updateLanguage(String language) {
-    final session = _session;
-    if (session == null) return;
-    session.systemPrompt = _systemPromptFor(language);
-    session.reset(keepSystemPrompt: true);
+  /// One-off instruction over [content] (summaries, extraction, compare…).
+  Stream<String> task({
+    required String instruction,
+    required String content,
+    String language = 'en',
+    int maxTokens = 512,
+  }) {
+    final lang =
+        language == 'ta' ? ' Write the answer in Tamil (தமிழ்).' : '';
+    return _generate([
+      LlamaChatMessage.fromText(
+        role: LlamaChatRole.system,
+        text: 'You are a precise offline assistant that processes the '
+            "user's private text. Use plain text.$lang",
+      ),
+      LlamaChatMessage.fromText(
+        role: LlamaChatRole.user,
+        text: '$instruction\n\n---\n$content\n---',
+      ),
+    ], maxTokens);
   }
 
-  /// Streams the reply as text deltas.
-  Stream<String> respond(String userText) async* {
-    final session = _session;
-    if (session == null) throw StateError('LLM not loaded');
-    await for (final chunk in session.create([LlamaTextContent(userText)])) {
-      final delta = chunk.text;
-      if (delta.isNotEmpty) yield delta;
+  Future<String> collect(Stream<String> s) async {
+    final b = StringBuffer();
+    await for (final d in s) {
+      b.write(d);
     }
+    return b.toString().trim();
   }
 
-  /// Non-streaming convenience.
-  Future<String> complete(String userText) async {
-    final buf = StringBuffer();
-    await for (final d in respond(userText)) {
-      buf.write(d);
-    }
-    return buf.toString();
+  Stream<String> _generate(List<LlamaChatMessage> messages, int maxTokens) {
+    final engine = _engine;
+    if (engine == null) return Stream.error(StateError('LLM not loaded'));
+    final out = StreamController<String>();
+    final previous = _lock;
+    final done = Completer<void>();
+    _lock = done.future;
+    () async {
+      await previous;
+      try {
+        await for (final chunk in engine.create(
+          messages,
+          params: GenerationParams(maxTokens: maxTokens, temp: 0.7),
+        )) {
+          final d = chunk.text;
+          if (d.isNotEmpty) out.add(d);
+        }
+      } catch (e, st) {
+        out.addError(e, st);
+      } finally {
+        done.complete();
+        await out.close();
+      }
+    }();
+    return out.stream;
   }
 
   Future<void> unload() async {
-    _session = null;
     final engine = _engine;
     _engine = null;
     await engine?.unloadModel();

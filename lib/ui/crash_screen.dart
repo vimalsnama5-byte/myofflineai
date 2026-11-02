@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../services/strings.dart';
-import 'home_screen.dart';
+import 'app_shell.dart';
 
 /// Shown when the previous run left an `.init_in_progress` marker —
 /// meaning the app died during startup. Displays the persisted log so
@@ -21,7 +21,7 @@ class CrashScreen extends StatelessWidget {
     } catch (_) {}
     if (!context.mounted) return;
     Navigator.of(context)
-        .pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
+        .pushReplacement(MaterialPageRoute(builder: (_) => const AppShell()));
   }
 
   @override
@@ -35,16 +35,16 @@ class CrashScreen extends StatelessWidget {
           children: [
             Text(
               Strings.t('crash_msg'),
-              style: const TextStyle(color: Colors.white70),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             Expanded(
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.black,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white24),
+                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                 ),
                 child: logFile == null
                     ? Text(Strings.t('no_log'))
