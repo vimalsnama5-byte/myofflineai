@@ -74,11 +74,12 @@ class _SetupScreenState extends State<SetupScreen> {
   /// Ready when every part has at least one installed model — the selected
   /// radio doesn't have to be the downloaded one.
   bool get _allReady =>
-      ModelKind.values.every((k) => _usableFor(k) != null);
+      ModelManager.requiredKinds.every((k) => _usableFor(k) != null);
 
   Future<void> _launch() async {
     for (final kind in ModelKind.values) {
-      await ModelManager.instance.select(kind, _usableFor(kind)!);
+      final id = _usableFor(kind);
+      if (id != null) await ModelManager.instance.select(kind, id);
     }
     if (!mounted) return;
     if (widget.fromSettings) {
@@ -120,7 +121,7 @@ class _SetupScreenState extends State<SetupScreen> {
   Future<void> _pickCustomGlb() async {
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['glb'],
+      allowedExtensions: ['glb', 'vrm'],
     );
     if (result.isEmpty) return;
     final path = result.single.path;

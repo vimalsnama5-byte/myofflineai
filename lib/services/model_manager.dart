@@ -153,8 +153,11 @@ class ModelManager {
     await select(ModelKind.avatar, kCustomAvatarSpec.id);
   }
 
+  /// Kinds the assistant can't run without (the avatar is optional).
+  static const requiredKinds = [ModelKind.llm, ModelKind.stt, ModelKind.tts];
+
   Future<bool> get allInstalled async {
-    for (final kind in ModelKind.values) {
+    for (final kind in requiredKinds) {
       if (await activeSpec(kind) == null) return false;
     }
     return true;

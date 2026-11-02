@@ -71,7 +71,9 @@ class TtsService {
   bool get isLoaded => _tts != null;
 
   /// Synthesizes [text] to a WAV file on disk. Returns null for empty text.
-  Future<SpeechResult?> synthesize(String text) async {
+  /// [slot] picks the file name so the next sentence can be prepared while
+  /// the current one is still playing.
+  Future<SpeechResult?> synthesize(String text, {int slot = 0}) async {
     final tts = _tts;
     final trimmed = text.trim();
     if (tts == null || trimmed.isEmpty) return null;
@@ -79,7 +81,7 @@ class TtsService {
     if (audio.sampleRate <= 0 || audio.samples.isEmpty) return null;
 
     final tmp = await getTemporaryDirectory();
-    final wavPath = p.join(tmp.path, 'packet_tts.wav');
+    final wavPath = p.join(tmp.path, 'packet_tts_$slot.wav');
     sherpa.writeWave(
       filename: wavPath,
       samples: audio.samples,
@@ -118,6 +120,17 @@ class TtsService {
 
   Future<void> play(SpeechResult result) =>
       _player.play(DeviceFileSource(result.wavPath));
+
+  /// Plays and completes when playback ends (or is stopped). The duration
+  /// fallback covers players that never report completion after stop().
+  Future<void> playAndWait(SpeechResult result) async {
+    final done = _player.onPlayerComplete.first;
+    await _player.play(DeviceFileSource(result.wavPath));
+    await Future.any([
+      done,
+      Future<void>.delayed(result.duration + const Duration(milliseconds: 700)),
+    ]);
+  }
 
   Future<void> stop() => _player.stop();
 

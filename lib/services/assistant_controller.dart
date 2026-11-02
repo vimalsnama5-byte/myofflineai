@@ -133,7 +133,7 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> _loadModels() async {
     state = AssistantState.initializing;
-    for (final kind in ModelKind.values) {
+    for (final kind in ModelManager.requiredKinds) {
       if (await ModelManager.instance.activeSpec(kind) == null) {
         state = AssistantState.error;
         error = '${kind.name}: ${Strings.t('missing_model')}';
@@ -295,6 +295,7 @@ class AssistantController extends ChangeNotifier {
       (state == AssistantState.ready || state == AssistantState.error) &&
       !taskRunning &&
       !recordingNote &&
+      !_generating &&
       llm.isLoaded;
 
   Future<void> sendText(String text) async {
@@ -359,11 +360,14 @@ class AssistantController extends ChangeNotifier {
   }
 
   Future<void> interrupt() async {
+    _speechGen++; // drops queued sentences and stale enqueues
+    _speechQueue.clear();
     await tts.stop();
     await avatar.stopSpeaking();
     if (!recordingNote) await stt.cancel();
-    state = AssistantState.ready;
-    status = Strings.t('ready');
+    // If the reply is still being written, keep "thinking" until it lands.
+    state = _generating ? AssistantState.thinking : AssistantState.ready;
+    status = Strings.t(_generating ? 'thinking' : 'ready');
     notifyListeners();
   }
 
@@ -379,12 +383,14 @@ class AssistantController extends ChangeNotifier {
     await _m.addMessage(convId, 'user', userText);
     notifyListeners();
 
+    final gen = ++_speechGen;
+
     // "Remember …" — store directly to personal memory, no LLM needed.
     final remember = _rememberRe.firstMatch(userText);
     if (remember != null) {
       final fact = remember.group(3)!.trim();
       await saveNote(fact, kind: 'memory');
-      await _finishReply(convId, Strings.t('remembered'));
+      await _finishReply(convId, Strings.t('remembered'), gen: gen);
       return;
     }
 
@@ -400,6 +406,9 @@ class AssistantController extends ChangeNotifier {
     }
 
     String reply;
+    _generating = true;
+    // Text not yet handed to TTS (spoken sentence by sentence as it streams).
+    var unspoken = '';
     try {
       final buf = StringBuffer();
       partialReply = '';
@@ -411,67 +420,167 @@ class AssistantController extends ChangeNotifier {
       )) {
         buf.write(delta);
         partialReply = buf.toString();
+        if (voiceOutput && gen == _speechGen) {
+          unspoken += delta;
+          final (ready, rest) = _splitSpeakable(unspoken);
+          if (ready.isNotEmpty) {
+            _enqueueSpeech(ready, gen);
+            unspoken = rest;
+          }
+        }
         notifyListeners();
       }
       reply = buf.toString().trim();
     } catch (e) {
+      _generating = false;
       partialReply = null;
       _fail('Brain', e);
       return;
     } finally {
       partialReply = null;
     }
-    if (reply.isEmpty) reply = Strings.t('no_answer');
-    await _finishReply(convId, reply);
+    if (reply.isEmpty) {
+      reply = Strings.t('no_answer');
+      unspoken = reply;
+    }
+    if (voiceOutput) _enqueueSpeech(unspoken, gen);
+    await _finishReply(convId, reply, gen: gen, alreadyQueued: true);
   }
 
-  Future<void> _finishReply(int convId, String reply) async {
+  Future<void> _finishReply(int convId, String reply,
+      {required int gen, bool alreadyQueued = false}) async {
     transcript.add(TranscriptEntry('assistant', reply));
     await _m.addMessage(convId, 'assistant', reply);
-    if (!voiceOutput) {
+    if (voiceOutput && !alreadyQueued) _enqueueSpeech(reply, gen);
+    _generating = false;
+    if (gen != _speechGen && !_speechWorkerRunning) {
+      // Speech was stopped mid-reply — just return to ready.
       state = AssistantState.ready;
       status = Strings.t('ready');
       notifyListeners();
       return;
     }
-    await speak(reply);
+    _finishIfIdle(gen);
   }
 
-  /// Speak [text] with TTS + avatar lip sync (also used by the 🔊 button).
-  Future<void> speak(String text) async {
-    status = Strings.t('synth_voice');
-    state = AssistantState.speaking;
-    notifyListeners();
-    SpeechResult? speech;
+  // ---- streaming speech ------------------------------------------------------
+
+  final _speechQueue = <String>[];
+  bool _speechWorkerRunning = false;
+  bool _generating = false;
+  int _speechGen = 0;
+  int _speechSlot = 0;
+
+  static final _sentenceEnd = RegExp(r'[.!?।]["”’)]*\s|\n');
+
+  /// Splits [text] into (complete sentences worth speaking now, remainder).
+  /// Short fragments wait so the voice doesn't stutter word by word.
+  static (String, String) _splitSpeakable(String text) {
+    var cut = -1;
+    for (final m in _sentenceEnd.allMatches(text)) {
+      if (m.end >= 24) cut = m.end;
+    }
+    if (cut < 0) return ('', text);
+    return (text.substring(0, cut), text.substring(cut));
+  }
+
+  /// Removes markdown/bullet symbols that TTS would read out or choke on.
+  static String _speakable(String s) => s
+      .replaceAll(RegExp(r'[*_#`>|]+'), ' ')
+      .replaceAll(RegExp(r'^\s*[-•]\s+', multiLine: true), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  /// Individual sentences (≥24 chars, short ones merged with the next).
+  static List<String> _sentences(String text) {
+    final out = <String>[];
+    var start = 0;
+    for (final m in _sentenceEnd.allMatches(text)) {
+      if (m.end - start >= 24) {
+        out.add(text.substring(start, m.end));
+        start = m.end;
+      }
+    }
+    if (start < text.length) out.add(text.substring(start));
+    return out;
+  }
+
+  void _enqueueSpeech(String text, int gen) {
+    if (gen != _speechGen) return;
+    for (final sentence in _sentences(text)) {
+      final t = _speakable(sentence);
+      if (t.isNotEmpty) _speechQueue.add(t);
+    }
+    if (_speechQueue.isNotEmpty && !_speechWorkerRunning) {
+      unawaited(_speechWorker(gen));
+    }
+  }
+
+  Future<SpeechResult?> _synth(String text) async {
     try {
-      speech = await tts.synthesize(text);
+      return await tts.synthesize(text, slot: _speechSlot++ % 3);
     } catch (e) {
-      _fail('Voice', e);
+      log('TTS failed: $e');
+      return null;
+    }
+  }
+
+  /// Plays queued sentences in order, synthesizing the next one while the
+  /// current one plays so there are no gaps between sentences.
+  Future<void> _speechWorker(int gen) async {
+    _speechWorkerRunning = true;
+    try {
+      SpeechResult? current;
+      while (gen == _speechGen) {
+        if (current == null) {
+          if (_speechQueue.isEmpty) break;
+          current = await _synth(_speechQueue.removeAt(0));
+          continue;
+        }
+        if (state != AssistantState.speaking) {
+          state = AssistantState.speaking;
+          status = Strings.t('speaking');
+          notifyListeners();
+        }
+        avatar.startSpeaking(
+            tts.amplitudeEnvelope(current.samples, current.sampleRate));
+        final playing = tts.playAndWait(current);
+        SpeechResult? next;
+        if (_speechQueue.isNotEmpty) next = await _synth(_speechQueue.removeAt(0));
+        await playing;
+        current = next;
+      }
+    } finally {
+      _speechWorkerRunning = false;
+    }
+    if (gen != _speechGen) return;
+    // More text may have been queued after the last check.
+    if (_speechQueue.isNotEmpty) {
+      unawaited(_speechWorker(gen));
       return;
     }
-    if (speech == null) {
-      state = AssistantState.ready;
-      status = Strings.t('ready');
-      notifyListeners();
+    _finishIfIdle(gen);
+  }
+
+  void _finishIfIdle(int gen) {
+    if (gen != _speechGen ||
+        _generating ||
+        _speechWorkerRunning ||
+        _speechQueue.isNotEmpty) {
       return;
     }
-    status = Strings.t('speaking');
+    unawaited(avatar.stopSpeaking());
+    state = AssistantState.ready;
+    status = Strings.t('ready');
     notifyListeners();
-    avatar.startSpeaking(tts.amplitudeEnvelope(speech.samples, speech.sampleRate));
-    await tts.play(speech);
+  }
 
-    void done() {
-      if (state != AssistantState.speaking) return;
-      unawaited(avatar.stopSpeaking());
-      state = AssistantState.ready;
-      status = Strings.t('ready');
-      notifyListeners();
-    }
-
-    await _playbackSub?.cancel();
-    _playbackSub = tts.onComplete.listen((_) => done());
-    unawaited(Future.delayed(
-        speech.duration + const Duration(seconds: 2), done));
+  /// Speak [text] with TTS + avatar lip sync (the 🔊 button on replies).
+  Future<void> speak(String text) async {
+    if (_speechWorkerRunning) await interrupt();
+    final gen = ++_speechGen;
+    _enqueueSpeech(text, gen);
+    _finishIfIdle(gen);
   }
 
   // ---- notes & tasks -------------------------------------------------------

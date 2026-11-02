@@ -245,7 +245,7 @@ const kAvatarModels = <ModelSpec>[
     kind: ModelKind.avatar,
     id: 'xbot',
     name: 'Xbot (humanoid)',
-    description: 'Animated humanoid character.',
+    description: 'Animated humanoid, no face — nods while speaking.',
     sizeBytes: 7500000,
     fileName: 'xbot.glb',
     files: [
@@ -257,15 +257,15 @@ const kAvatarModels = <ModelSpec>[
   ),
   ModelSpec(
     kind: ModelKind.avatar,
-    id: 'michelle',
-    name: 'Michelle (humanoid)',
-    description: 'Animated human character, realistic look.',
-    sizeBytes: 5500000,
-    fileName: 'michelle.glb',
+    id: 'vrm-sample',
+    name: 'VRM girl (lip sync)',
+    description: 'Anime humanoid with mouth shapes + blinking (pixiv sample, free to use).',
+    sizeBytes: 10776032,
+    fileName: 'vrm_sample.vrm',
     files: [
       ModelFileItem(
-        'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb',
-        'michelle.glb',
+        'https://raw.githubusercontent.com/pixiv/three-vrm/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm',
+        'vrm_sample.vrm',
       ),
     ],
   ),

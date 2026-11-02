@@ -193,7 +193,11 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               title: Text(_kindLabel(kind)),
               subtitle: DropdownButton<String>(
-                value: _sel[kind],
+                // Selection may point at a removed catalog entry.
+                value: (specsFor(kind).any((s) => s.id == _sel[kind]) ||
+                        _sel[kind] == kCustomAvatarSpec.id)
+                    ? _sel[kind]
+                    : null,
                 isExpanded: true,
                 underline: const SizedBox(),
                 items: [
