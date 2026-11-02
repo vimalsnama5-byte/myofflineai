@@ -5,6 +5,7 @@ import 'package:thermion_flutter/thermion_flutter.dart';
 import 'package:vector_math/vector_math_64.dart' as vm;
 
 import '../services/assistant_controller.dart';
+import '../services/strings.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
 
@@ -101,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
               FilledButton(
                 onPressed: () => Navigator.of(context).pushReplacement(
                     MaterialPageRoute(builder: (_) => const SetupScreen())),
-                child: const Text('Open setup'),
+                child: Text(Strings.t('model_setup')),
               ),
             ],
           ),
@@ -129,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
             color: Colors.black87,
             padding: const EdgeInsets.all(16),
             child: Center(
-              child: Text('Avatar error:\n$avatarErr',
+              child: Text('${Strings.t('avatar_err')}\n$avatarErr',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.redAccent)),
             ),
@@ -199,9 +200,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _transcript() {
     final items = _controller.transcript;
     if (items.isEmpty) {
-      return const Center(
-        child: Text('Type a message or tap the mic.',
-            style: TextStyle(color: Colors.white38)),
+      return Center(
+        child: Text(Strings.t('empty_chat'),
+            style: const TextStyle(color: Colors.white38)),
       );
     }
     final partial = _controller.partialReply;
@@ -274,10 +275,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 onSubmitted: (_) => _send(),
                 decoration: InputDecoration(
                   hintText: listening
-                      ? 'Listening…'
+                      ? Strings.t('listening')
                       : busy
-                          ? 'Thinking…'
-                          : 'Message Packet…',
+                          ? Strings.t('thinking')
+                          : Strings.t('msg_hint'),
                   filled: true,
                   isDense: true,
                   border: OutlineInputBorder(

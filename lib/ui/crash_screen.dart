@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../services/strings.dart';
 import 'home_screen.dart';
 
 /// Shown when the previous run left an `.init_in_progress` marker —
@@ -26,16 +27,15 @@ class CrashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Startup crashed')),
+      appBar: AppBar(title: Text(Strings.t('crash_title'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'The app closed during startup last time. The log below shows '
-              'where it got — share it to help diagnose.',
-              style: TextStyle(color: Colors.white70),
+            Text(
+              Strings.t('crash_msg'),
+              style: const TextStyle(color: Colors.white70),
             ),
             const SizedBox(height: 12),
             Expanded(
@@ -47,7 +47,7 @@ class CrashScreen extends StatelessWidget {
                   border: Border.all(color: Colors.white24),
                 ),
                 child: logFile == null
-                    ? const Text('No log file found')
+                    ? Text(Strings.t('no_log'))
                     : FutureBuilder<String>(
                         future: logFile!.readAsString(),
                         builder: (context, snap) => SingleChildScrollView(
@@ -72,7 +72,7 @@ class CrashScreen extends StatelessWidget {
                       await Clipboard.setData(ClipboardData(text: text));
                     },
                     icon: const Icon(Icons.copy),
-                    label: const Text('Copy log'),
+                    label: Text(Strings.t('copy_log')),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -80,7 +80,7 @@ class CrashScreen extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: () => _retry(context),
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Retry'),
+                    label: Text(Strings.t('retry')),
                   ),
                 ),
               ],

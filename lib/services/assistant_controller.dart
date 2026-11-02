@@ -11,6 +11,7 @@ import 'llm_service.dart';
 import 'memory_service.dart';
 import 'model_manager.dart';
 import 'stt_service.dart';
+import 'strings.dart';
 import 'tts_service.dart';
 
 enum AssistantState { initializing, ready, listening, thinking, speaking, error }
@@ -30,7 +31,7 @@ class AssistantController extends ChangeNotifier {
   final avatar = AvatarController();
 
   AssistantState state = AssistantState.initializing;
-  String status = 'Starting up…';
+  String status = Strings.t('starting');
   String? error;
   String? avatarError;
   String? partialReply;
@@ -65,6 +66,7 @@ class AssistantController extends ChangeNotifier {
     try {
       await MemoryService.instance.init();
       _language = await MemoryService.instance.getPref('language') ?? 'en';
+      Strings.lang = _language;
       voiceOutput =
           (await MemoryService.instance.getPref('voiceOutput')) != '0';
       await _restoreTranscript();
@@ -83,19 +85,19 @@ class AssistantController extends ChangeNotifier {
         }
       }
 
-      status = 'Loading speech model…';
+      status = Strings.t('load_stt');
       notifyListeners();
       await _loadStt();
 
-      status = 'Loading voice…';
+      status = Strings.t('load_tts');
       notifyListeners();
       await _loadTts();
 
-      status = 'Loading AI brain… (may take a moment)';
+      status = Strings.t('load_llm');
       notifyListeners();
       await _loadLlm();
 
-      status = 'Ready';
+      status = Strings.t('ready');
       state = AssistantState.ready;
       error = null;
       notifyListeners();
@@ -189,7 +191,7 @@ class AssistantController extends ChangeNotifier {
       return;
     }
     state = AssistantState.thinking;
-    status = 'Thinking…';
+    status = Strings.t('thinking');
     notifyListeners();
     await _runTurn(t);
   }
@@ -217,12 +219,12 @@ class AssistantController extends ChangeNotifier {
     }
     if (!ok) {
       state = AssistantState.ready;
-      status = 'Microphone permission denied';
+      status = Strings.t('mic_denied');
       notifyListeners();
       return;
     }
     state = AssistantState.listening;
-    status = 'Listening…';
+    status = Strings.t('listening');
     notifyListeners();
     unawaited(avatar.poke());
   }
@@ -231,7 +233,7 @@ class AssistantController extends ChangeNotifier {
   Future<void> finishListening() async {
     if (state != AssistantState.listening) return;
     state = AssistantState.thinking;
-    status = 'Transcribing…';
+    status = Strings.t('transcribing');
     notifyListeners();
 
     String text;
@@ -243,7 +245,7 @@ class AssistantController extends ChangeNotifier {
     }
     if (text.isEmpty) {
       state = AssistantState.ready;
-      status = "Didn't catch that — tap the mic and try again";
+      status = Strings.t('didnt_catch');
       notifyListeners();
       return;
     }
@@ -255,14 +257,14 @@ class AssistantController extends ChangeNotifier {
     await avatar.stopSpeaking();
     await stt.cancel();
     state = AssistantState.ready;
-    status = 'Ready';
+    status = Strings.t('ready');
     notifyListeners();
   }
 
   Future<void> _runTurn(String userText) async {
     transcript.add(TranscriptEntry('user', userText));
     await MemoryService.instance.addMessage('user', userText);
-    status = 'Thinking…';
+    status = Strings.t('thinking');
     notifyListeners();
 
     String reply;
@@ -288,12 +290,12 @@ class AssistantController extends ChangeNotifier {
 
     if (!voiceOutput) {
       state = AssistantState.ready;
-      status = 'Ready';
+      status = Strings.t('ready');
       notifyListeners();
       return;
     }
 
-    status = 'Synthesizing voice…';
+    status = Strings.t('synth_voice');
     state = AssistantState.speaking;
     notifyListeners();
 
@@ -306,7 +308,7 @@ class AssistantController extends ChangeNotifier {
     }
     if (speech == null) {
       state = AssistantState.ready;
-      status = 'Ready';
+      status = Strings.t('ready');
       notifyListeners();
       return;
     }
@@ -319,7 +321,7 @@ class AssistantController extends ChangeNotifier {
     _playbackSub = tts.onComplete.listen((_) async {
       await avatar.stopSpeaking();
       state = AssistantState.ready;
-      status = 'Ready';
+      status = Strings.t('ready');
       notifyListeners();
     });
     // Fallback in case onComplete never fires.
@@ -328,7 +330,7 @@ class AssistantController extends ChangeNotifier {
       if (state == AssistantState.speaking) {
         await avatar.stopSpeaking();
         state = AssistantState.ready;
-        status = 'Ready';
+        status = Strings.t('ready');
         notifyListeners();
       }
     }));
@@ -339,6 +341,7 @@ class AssistantController extends ChangeNotifier {
   Future<void> setLanguage(String code) async {
     if (code == _language) return;
     _language = code;
+    Strings.lang = code;
     await MemoryService.instance.setPref('language', code);
     log('Language -> $code');
     llm.updateLanguage(code);

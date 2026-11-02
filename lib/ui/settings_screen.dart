@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/model_catalog.dart';
 import '../services/assistant_controller.dart';
 import '../services/model_manager.dart';
+import '../services/strings.dart';
 import 'setup_screen.dart';
 
 /// Model management + memory + language controls.
@@ -36,10 +37,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _kindLabel(ModelKind k) => switch (k) {
-        ModelKind.llm => 'AI brain',
-        ModelKind.stt => 'Speech recognition (STT)',
-        ModelKind.tts => 'Voice (TTS)',
-        ModelKind.avatar => 'Avatar',
+        ModelKind.llm => Strings.t('llm_label'),
+        ModelKind.stt => Strings.t('stt_label'),
+        ModelKind.tts => Strings.t('tts_label'),
+        ModelKind.avatar => Strings.t('avatar_label'),
       };
 
   Future<void> _selectSpec(ModelKind kind, String id) async {
@@ -54,19 +55,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await ModelManager.instance.select(kind, id);
     await _load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Switched — restart the app to load the new model')));
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Strings.t('switched_restart'))));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(Strings.t('settings'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Assistant language',
-              style: TextStyle(fontWeight: FontWeight.bold)),
+          Text(Strings.t('language'),
+              style: const TextStyle(fontWeight: FontWeight.bold)),
           DropdownButton<String>(
             value: widget.controller.language,
             isExpanded: true,
@@ -80,16 +81,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Tamil needs the multilingual Whisper model (STT) and a '
-            'Tamil Piper voice below.',
-            style: TextStyle(color: Colors.white54, fontSize: 12),
+          Text(
+            Strings.t('tamil_hint'),
+            style: const TextStyle(color: Colors.white54, fontSize: 12),
           ),
           const Divider(height: 32),
           SwitchListTile(
-            title: const Text('Voice replies (TTS)'),
-            subtitle: const Text(
-                'Speak answers aloud — off for text-only replies'),
+            title: Text(Strings.t('voice_replies')),
+            subtitle: Text(Strings.t('voice_replies_sub')),
             value: widget.controller.voiceOutput,
             onChanged: (v) => widget.controller.setVoiceOutput(v),
           ),
@@ -105,7 +104,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   DropdownMenuItem(
                     value: spec.id,
                     child: Text(
-                        '${spec.name}${_installed[spec.id] == true ? '' : '  (not downloaded)'}'),
+                        '${spec.name}${_installed[spec.id] == true ? '' : '  (${Strings.t('not_downloaded')})'}'),
                   ),
                 if (kind == ModelKind.avatar &&
                     _sel[kind] == kCustomAvatarSpec.id)
@@ -122,38 +121,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 32),
           ListTile(
             leading: const Icon(Icons.cleaning_services),
-            title: const Text('Clear conversation memory'),
-            subtitle: const Text('Forget all past chats'),
+            title: Text(Strings.t('clear_memory')),
+            subtitle: Text(Strings.t('clear_memory_sub')),
             onTap: () async {
               await widget.controller.clearMemory();
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Memory cleared')));
+                  SnackBar(content: Text(Strings.t('memory_cleared'))));
             },
           ),
           ListTile(
             leading: const Icon(Icons.download),
-            title: const Text('Model setup'),
-            subtitle: const Text('Re-open the download screen'),
+            title: Text(Strings.t('model_setup')),
+            subtitle: Text(Strings.t('model_setup_sub')),
             onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SetupScreen())),
           ),
           ListTile(
             leading: const Icon(Icons.bug_report),
-            title: const Text('Debug logs'),
-            subtitle: Text('${widget.controller.logs.length} entries'),
+            title: Text(Strings.t('debug_logs')),
+            subtitle: Text(
+                '${widget.controller.logs.length} ${Strings.t('entries')}'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => _LogsScreen(logs: widget.controller.logs),
             )),
           ),
           const SizedBox(height: 24),
-          const Padding(
-            padding: EdgeInsets.all(8),
+          Padding(
+            padding: const EdgeInsets.all(8),
             child: Text(
-              'Packet AI runs fully offline: Whisper.cpp for listening, '
-              'llama.cpp for thinking, Piper for speaking, and a GLB avatar '
-              'rendered by Filament.',
-              style: TextStyle(color: Colors.white38, fontSize: 12),
+              Strings.t('about'),
+              style: const TextStyle(color: Colors.white38, fontSize: 12),
             ),
           ),
         ],
@@ -169,7 +167,7 @@ class _LogsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Debug logs')),
+      appBar: AppBar(title: Text(Strings.t('debug_logs'))),
       body: logs.isEmpty
           ? const Center(child: Text('No log entries yet'))
           : ListView.builder(

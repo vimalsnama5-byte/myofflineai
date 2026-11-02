@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../models/model_catalog.dart';
 import '../services/download_service.dart';
 import '../services/model_manager.dart';
+import '../services/strings.dart';
 import 'home_screen.dart';
 
 /// First-run screen: pick one spec per model kind and download it.
@@ -98,15 +99,14 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Packet AI — one-time setup')),
+      appBar: AppBar(title: Text(Strings.t('setup_title'))),
       body: SafeArea(
         child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          const Text(
-            'Everything runs offline. Download one model for each part — '
-            'this only needs internet once.',
-            style: TextStyle(color: Colors.white70),
+          Text(
+            Strings.t('setup_intro'),
+            style: const TextStyle(color: Colors.white70),
           ),
           if (!_externalOk)
             Card(
@@ -114,10 +114,8 @@ class _SetupScreenState extends State<SetupScreen> {
               margin: const EdgeInsets.only(top: 12),
               child: ListTile(
                 leading: const Icon(Icons.sd_card),
-                title: const Text('Keep models after reinstalls'),
-                subtitle: const Text(
-                    'Grant "All files access" so downloads survive '
-                    'app updates/uninstalls.'),
+                title: Text(Strings.t('keep_models')),
+                subtitle: Text(Strings.t('keep_models_sub')),
                 trailing: TextButton(
                   onPressed: () async {
                     const intent = AndroidIntent(
@@ -130,22 +128,21 @@ class _SetupScreenState extends State<SetupScreen> {
                     await Future.delayed(const Duration(seconds: 1));
                     await _checkStorage();
                   },
-                  child: const Text('Grant'),
+                  child: Text(Strings.t('grant')),
                 ),
               ),
             ),
           const SizedBox(height: 16),
-          _kindSection(
-            'AI brain (GGUF, llama.cpp)',
+          _kindSection(Strings.t('brain'),
             ModelKind.llm,
           ),
-          _kindSection('Ears (Whisper STT)', ModelKind.stt),
-          _kindSection('Voice (Piper TTS)', ModelKind.tts),
-          _kindSection('Avatar (3D model)', ModelKind.avatar,
+          _kindSection(Strings.t('ears'), ModelKind.stt),
+          _kindSection(Strings.t('voice'), ModelKind.tts),
+          _kindSection(Strings.t('avatar'), ModelKind.avatar,
               trailing: TextButton.icon(
                 onPressed: _busy ? null : _pickCustomGlb,
                 icon: const Icon(Icons.upload_file),
-                label: const Text('Import .glb'),
+                label: Text(Strings.t('import_glb')),
               )),
           const SizedBox(height: 24),
           FilledButton.icon(
@@ -154,7 +151,7 @@ class _SetupScreenState extends State<SetupScreen> {
                     MaterialPageRoute(builder: (_) => const HomeScreen()))
                 : null,
             icon: const Icon(Icons.rocket_launch),
-            label: Text(_allReady ? 'Launch Packet AI' : 'Download all models to continue'),
+            label: Text(_allReady ? Strings.t('launch') : Strings.t('download_all')),
           ),
         ],
         ),
@@ -197,8 +194,8 @@ class _SetupScreenState extends State<SetupScreen> {
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.check_circle, color: Colors.green),
-                title: const Text('Custom GLB'),
-                subtitle: const Text('Imported file selected'),
+                title: Text(Strings.t('custom_glb')),
+                subtitle: Text(Strings.t('custom_glb_sel')),
               ),
           ],
         ),
@@ -242,8 +239,8 @@ class _SetupScreenState extends State<SetupScreen> {
                     TextButton(
                       onPressed: _busy ? null : () => _startDownload(spec),
                       child: Text(_installed[spec.id] == true
-                          ? 'Installed'
-                          : 'Download'),
+                          ? Strings.t('installed')
+                          : Strings.t('download')),
                     ),
                   ],
                 ),
