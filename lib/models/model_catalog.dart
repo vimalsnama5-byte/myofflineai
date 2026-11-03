@@ -34,6 +34,11 @@ class ModelSpec {
   final String? hfRepo;
   final String? hfIncludePrefix;
 
+  /// ISO 639-1 language this model speaks (TTS voices only). Matched
+  /// against the assistant language so a compatible voice can be
+  /// auto-selected on language changes.
+  final String? lang;
+
   const ModelSpec({
     required this.kind,
     required this.id,
@@ -44,6 +49,7 @@ class ModelSpec {
     this.files = const [],
     this.hfRepo,
     this.hfIncludePrefix,
+    this.lang,
   });
 
   String get sizeLabel {
@@ -147,13 +153,15 @@ const kSttModels = <ModelSpec>[
   ),
 ];
 
-const kTtsModels = <ModelSpec>[
+// Not const: rhasspy entries are built by _rhasspyVoice().
+final kTtsModels = <ModelSpec>[
   ModelSpec(
     kind: ModelKind.tts,
     id: 'piper-lessac-low',
     name: 'Piper en_US Lessac',
     description: 'sherpa-onnx VITS voice, US English.',
     sizeBytes: 65000000,
+    lang: 'en',
     files: [
       ModelFileItem(
         '$_hf/csukuangfj/vits-piper-en_US-lessac-low/resolve/main/en_US-lessac-low.onnx',
@@ -177,6 +185,7 @@ const kTtsModels = <ModelSpec>[
     name: 'Piper தமிழ் Rasa (female)',
     description: 'Tamil voice. tokens.txt is generated at install.',
     sizeBytes: 110000000,
+    lang: 'ta',
     files: [
       ModelFileItem(
         '$_hf/tinisoft/piper-ta_IN-rasa_female-medium/resolve/main/ta_IN-rasa_female-medium.onnx',
@@ -197,6 +206,7 @@ const kTtsModels = <ModelSpec>[
     name: 'Piper தமிழ் Rasa (male)',
     description: 'Tamil voice. tokens.txt is generated at install.',
     sizeBytes: 110000000,
+    lang: 'ta',
     files: [
       ModelFileItem(
         '$_hf/tinisoft/piper-ta_IN-rasa_male-medium/resolve/main/ta_IN-rasa_male-medium.onnx',
@@ -210,7 +220,158 @@ const kTtsModels = <ModelSpec>[
     hfRepo: 'csukuangfj/vits-piper-en_US-lessac-low',
     hfIncludePrefix: 'espeak-ng-data/',
   ),
+  // One voice per additional supported language. All are official
+  // rhasspy/piper-voices files unless noted; every entry was URL-verified.
+  // tokens.txt is generated at install from each model's phoneme_id_map,
+  // and espeak-ng-data comes from the shared sherpa mirror (its bundle
+  // contains every language dictionary these voices need).
+  _rhasspyVoice(
+    id: 'piper-hi-pratham',
+    name: 'Piper हिन्दी Pratham',
+    lang: 'hi',
+    path: 'hi/hi_IN/pratham/medium/hi_IN-pratham-medium',
+    sizeBytes: 63516050,
+  ),
+  _rhasspyVoice(
+    id: 'piper-ml-arjun',
+    name: 'Piper മലയാളം Arjun',
+    lang: 'ml',
+    path: 'ml/ml_IN/arjun/medium/ml_IN-arjun-medium',
+    sizeBytes: 62950044,
+  ),
+  // Urdu is not in rhasspy/piper-voices — this is the sherpa maintainer's
+  // own mirror, which ships its own tokens.txt + espeak-ng-data.
+  ModelSpec(
+    kind: ModelKind.tts,
+    id: 'piper-ur-fasih',
+    name: 'Piper اردو Fasih',
+    description: 'Urdu voice.',
+    sizeBytes: 63532169,
+    lang: 'ur',
+    files: [
+      ModelFileItem(
+        '$_hf/csukuangfj2/vits-piper-ur_PK-fasih-medium/resolve/main/ur_PK-fasih-medium.onnx',
+        'ur_PK-fasih-medium.onnx',
+      ),
+      ModelFileItem(
+        '$_hf/csukuangfj2/vits-piper-ur_PK-fasih-medium/resolve/main/ur_PK-fasih-medium.onnx.json',
+        'ur_PK-fasih-medium.onnx.json',
+      ),
+      ModelFileItem(
+        '$_hf/csukuangfj2/vits-piper-ur_PK-fasih-medium/resolve/main/tokens.txt',
+        'tokens.txt',
+      ),
+    ],
+    hfRepo: 'csukuangfj2/vits-piper-ur_PK-fasih-medium',
+    hfIncludePrefix: 'espeak-ng-data/',
+  ),
+  _rhasspyVoice(
+    id: 'piper-ar-kareem',
+    name: 'Piper العربية Kareem',
+    lang: 'ar',
+    path: 'ar/ar_JO/kareem/medium/ar_JO-kareem-medium',
+    sizeBytes: 63201294,
+  ),
+  _rhasspyVoice(
+    id: 'piper-zh-huayan',
+    name: 'Piper 中文 Huayan',
+    lang: 'zh',
+    path: 'zh/zh_CN/huayan/medium/zh_CN-huayan-medium',
+    sizeBytes: 63201294,
+  ),
+  _rhasspyVoice(
+    id: 'piper-es-ald',
+    name: 'Piper Español Ald',
+    lang: 'es',
+    path: 'es/es_MX/ald/medium/es_MX-ald-medium',
+    sizeBytes: 63201294,
+  ),
+  _rhasspyVoice(
+    id: 'piper-fr-siwis',
+    name: 'Piper Français Siwis',
+    lang: 'fr',
+    path: 'fr/fr_FR/siwis/medium/fr_FR-siwis-medium',
+    sizeBytes: 63201294,
+  ),
+  _rhasspyVoice(
+    id: 'piper-de-thorsten',
+    name: 'Piper Deutsch Thorsten',
+    lang: 'de',
+    path: 'de/de_DE/thorsten/medium/de_DE-thorsten-medium',
+    sizeBytes: 63201294,
+  ),
+  _rhasspyVoice(
+    id: 'piper-pt-faber',
+    name: 'Piper Português Faber',
+    lang: 'pt',
+    path: 'pt/pt_BR/faber/medium/pt_BR-faber-medium',
+    sizeBytes: 63201294,
+  ),
+  _rhasspyVoice(
+    id: 'piper-ru-irina',
+    name: 'Piper Русский Irina',
+    lang: 'ru',
+    path: 'ru/ru_RU/irina/medium/ru_RU-irina-medium',
+    sizeBytes: 63201294,
+  ),
+  // Indonesian mirror by the sherpa maintainer (ships own tokens.txt).
+  ModelSpec(
+    kind: ModelKind.tts,
+    id: 'piper-id-news',
+    name: 'Piper Indonesia News',
+    description: 'Indonesian voice.',
+    sizeBytes: 62946438,
+    lang: 'id',
+    files: [
+      ModelFileItem(
+        '$_hf/csukuangfj/vits-piper-id_ID-news_tts-medium/resolve/main/id_ID-news_tts-medium.onnx',
+        'id_ID-news_tts-medium.onnx',
+      ),
+      ModelFileItem(
+        '$_hf/csukuangfj/vits-piper-id_ID-news_tts-medium/resolve/main/id_ID-news_tts-medium.onnx.json',
+        'id_ID-news_tts-medium.onnx.json',
+      ),
+      ModelFileItem(
+        '$_hf/csukuangfj/vits-piper-id_ID-news_tts-medium/resolve/main/tokens.txt',
+        'tokens.txt',
+      ),
+    ],
+    hfRepo: 'csukuangfj/vits-piper-id_ID-news_tts-medium',
+    hfIncludePrefix: 'espeak-ng-data/',
+  ),
 ];
+
+/// Official rhasspy/piper-voices entry: `<path>.onnx` + `.onnx.json`
+/// (tokens.txt generated at install; espeak-ng-data via shared mirror).
+ModelSpec _rhasspyVoice({
+  required String id,
+  required String name,
+  required String lang,
+  required String path,
+  required int sizeBytes,
+}) {
+  final base = path.split('/').last;
+  return ModelSpec(
+    kind: ModelKind.tts,
+    id: id,
+    name: name,
+    description: 'Piper voice. tokens.txt is generated at install.',
+    sizeBytes: sizeBytes,
+    lang: lang,
+    files: [
+      ModelFileItem(
+        '$_hf/rhasspy/piper-voices/resolve/v1.0.0/$path.onnx',
+        '$base.onnx',
+      ),
+      ModelFileItem(
+        '$_hf/rhasspy/piper-voices/resolve/v1.0.0/$path.onnx.json',
+        '$base.onnx.json',
+      ),
+    ],
+    hfRepo: 'csukuangfj/vits-piper-en_US-lessac-low',
+    hfIncludePrefix: 'espeak-ng-data/',
+  );
+}
 
 const kAvatarModels = <ModelSpec>[
   ModelSpec(

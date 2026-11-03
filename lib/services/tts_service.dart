@@ -147,6 +147,10 @@ class TtsService {
       if (map == null || map.isEmpty) return null;
       final buf = StringBuffer();
       for (final entry in map.entries) {
+        // sherpa's Piper frontend maps one char32 per token — a
+        // multi-codepoint key makes it exit() the whole app, so
+        // anything that can't fit one codepoint must be skipped.
+        if (entry.key.runes.length != 1) continue;
         final ids = entry.value;
         final id = ids is List ? ids.first : ids;
         buf.writeln('${entry.key}\t$id');

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:llamadart/llamadart.dart';
 
+import '../models/app_language.dart';
+
 /// llama.cpp-backed offline brain via llamadart.
 ///
 /// History is owned by the caller (per conversation) so retrieved context
@@ -34,7 +36,10 @@ class LlmService {
       _ => 'Answer clearly and helpfully in a short paragraph. ',
     });
     b.write('Use plain text; simple "-" bullet lists are fine; no tables. ');
-    if (language == 'ta') b.write('Always reply in Tamil (தமிழ்). ');
+    if (language != 'en') {
+      final l = AppLanguages.byCode(language);
+      b.write('Always reply in ${l.name} (${l.nativeName}). ');
+    }
     if (customInstructions.trim().isNotEmpty) {
       b.write('User preferences: ${customInstructions.trim()} ');
     }
@@ -98,8 +103,10 @@ class LlmService {
     String language = 'en',
     int maxTokens = 512,
   }) {
-    final lang =
-        language == 'ta' ? ' Write the answer in Tamil (தமிழ்).' : '';
+    final l = AppLanguages.byCode(language);
+    final lang = language == 'en'
+        ? ''
+        : ' Write the answer in ${l.name} (${l.nativeName}).';
     return _generate([
       LlamaChatMessage.fromText(
         role: LlamaChatRole.system,

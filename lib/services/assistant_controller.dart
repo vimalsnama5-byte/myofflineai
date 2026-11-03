@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:thermion_flutter/thermion_flutter.dart' show ThermionViewer;
 
+import '../models/app_language.dart';
 import '../models/model_catalog.dart';
 import 'app_settings.dart';
 import 'avatar_controller.dart';
@@ -106,7 +107,8 @@ class AssistantController extends ChangeNotifier {
   Future<void> init() async {
     try {
       await _m.init();
-      _language = await _m.getPref('language') ?? 'en';
+      _language =
+          AppLanguages.byCode(await _m.getPref('language') ?? 'en').code;
       Strings.lang = _language;
       voiceOutput = (await _m.getPref('voiceOutput')) != '0';
       final docs = await getApplicationDocumentsDirectory();
@@ -191,7 +193,7 @@ class AssistantController extends ChangeNotifier {
       notifyListeners();
     };
     await stt.loadModel(await _installDirFor(ModelKind.stt),
-        language: _language);
+        language: AppLanguages.byCode(_language).whisper);
     log('STT ready (lang=$_language)');
   }
 
@@ -209,10 +211,11 @@ class AssistantController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Switch language ('en' or 'ta'): UI strings, Whisper language and the
-  /// reply language all follow.
+  /// Switch language: UI strings, Whisper language and the reply language
+  /// all follow. If an installed TTS voice speaks the new language it is
+  /// selected automatically (a wrong-language voice would read gibberish).
   Future<void> setLanguage(String code) async {
-    if (code == _language) return;
+    if (!AppLanguages.isSupported(code) || code == _language) return;
     _language = code;
     Strings.lang = code;
     if (isReady) status = Strings.t('ready');
@@ -220,12 +223,35 @@ class AssistantController extends ChangeNotifier {
     log('Language -> $code');
     if (stt.isListening) await stt.cancel();
     try {
-      await stt.loadModel(await _installDirFor(ModelKind.stt), language: code);
+      await stt.loadModel(await _installDirFor(ModelKind.stt),
+          language: AppLanguages.byCode(code).whisper);
     } catch (e) {
       log('STT reload failed: $e');
     }
+    await _matchVoiceToLanguage(code);
     _settings.refresh();
     notifyListeners();
+  }
+
+  /// Picks an installed voice that speaks [code] when the selected one
+  /// doesn't; returns silently when no matching voice is downloaded (the
+  /// settings hint tells the user).
+  Future<void> _matchVoiceToLanguage(String code) async {
+    final sel = await ModelManager.instance.selectedSpec(ModelKind.tts);
+    if (sel?.lang == code) return;
+    for (final v in AppLanguages.voices(code)) {
+      if (await ModelManager.instance.isInstalled(v)) {
+        await ModelManager.instance.select(ModelKind.tts, v.id);
+        try {
+          await tts.loadModel(await _installDirFor(ModelKind.tts));
+          log('Voice -> ${v.name} (matches $code)');
+        } catch (e) {
+          log('TTS reload failed: $e');
+        }
+        return;
+      }
+    }
+    log('No installed voice for $code');
   }
 
   String get _system => LlmService.systemPrompt(

@@ -18,7 +18,7 @@ Future<void> main() async {
   sherpa.initBindings();
   await MemoryService.instance.init();
   await AppSettings.instance.load();
-  Strings.lang = await MemoryService.instance.getPref('language') ?? 'en';
+  Strings.setLang(await MemoryService.instance.getPref('language') ?? 'en');
   runApp(const PacketAiApp());
 }
 

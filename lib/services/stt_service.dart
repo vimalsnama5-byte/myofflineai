@@ -31,7 +31,7 @@ class SttService {
   static const _silenceLimitMs = 1400;
   static const _sampleRate = 16000;
 
-  /// [language] is an ISO code like 'en' or 'ta' for multilingual Whisper;
+  /// [language] is a Whisper language code ('en', 'ta', 'hi', 'zh', …);
   /// empty string lets Whisper auto-detect. Ignored by .en models.
   Future<void> loadModel(Directory modelDir, {String language = 'en'}) async {
     final encoder = await ModelManager.instance

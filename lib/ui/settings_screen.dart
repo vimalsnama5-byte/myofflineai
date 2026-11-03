@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/app_language.dart';
 import '../models/model_catalog.dart';
 import '../services/app_settings.dart';
 import '../services/assistant_controller.dart';
@@ -77,6 +78,31 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  /// Per-language voice/STT readiness note under the language picker:
+  /// no voice exists / none downloaded / multilingual Whisper needed.
+  Widget _languageHint(ColorScheme scheme) {
+    final parts = <String>[];
+    if (AppLanguages.voices(c.language).isEmpty) {
+      parts.add(Strings.t('no_offline_voice'));
+    } else {
+      final selSpec = specsFor(ModelKind.tts)
+          .where((s) => s.id == _sel[ModelKind.tts])
+          .firstOrNull;
+      if (selSpec?.lang != c.language) {
+        parts.add(Strings.t('voice_not_downloaded'));
+      }
+    }
+    if (c.language != 'en' && _sel[ModelKind.stt] == 'whisper-tiny-en') {
+      parts.add(Strings.t('stt_needs_multi'));
+    }
+    if (parts.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Text(parts.join(' '),
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+    );
+  }
+
   void _snack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
@@ -132,20 +158,30 @@ class _SettingsPageState extends State<SettingsPage> {
           _header(Strings.t('language')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'en', label: Text('English')),
-                ButtonSegment(value: 'ta', label: Text('தமிழ்')),
+            child: DropdownButton<String>(
+              value: AppLanguages.isSupported(c.language) ? c.language : 'en',
+              isExpanded: true,
+              underline: const SizedBox(),
+              items: [
+                for (final l in AppLanguages.all)
+                  DropdownMenuItem(
+                    value: l.code,
+                    child: Text(
+                      AppLanguages.voices(l.code).isEmpty
+                          ? '${l.nativeName} — ${l.name}  ·  ${Strings.t('text_only')}'
+                          : '${l.nativeName} — ${l.name}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
               ],
-              selected: {c.language},
-              onSelectionChanged: (v) => c.setLanguage(v.first),
+              onChanged: (v) async {
+                if (v == null) return;
+                await c.setLanguage(v);
+                await _load();
+              },
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(Strings.t('tamil_hint'),
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-          ),
+          _languageHint(scheme),
           _header(Strings.t('assistant')),
           ListTile(
             title: Text(Strings.t('response_style')),
