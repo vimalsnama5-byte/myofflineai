@@ -69,21 +69,9 @@ class _AppShellState extends State<AppShell> {
             SettingsPage(controller: _controller),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: _BumpNavBar(
           selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          animationDuration: const Duration(milliseconds: 400),
-          destinations: [
-            for (final d in _dests)
-              NavigationDestination(
-                // icon and selectedIcon are the same widget type so the
-                // element is reused and _NavIcon animates on the swap.
-                icon: _NavIcon(d.$1, false),
-                selectedIcon: _NavIcon(d.$2, true),
-                label: Strings.t(d.$3),
-              ),
-          ],
+          onSelect: (i) => setState(() => _tab = i),
         ),
       ),
     );
@@ -95,12 +83,13 @@ class _AppShellState extends State<AppShell> {
 class _NavIcon extends StatelessWidget {
   final IconData icon;
   final bool selected;
-  const _NavIcon(this.icon, this.selected);
+  final Color color;
+  const _NavIcon(this.icon, this.selected, this.color);
 
   @override
   Widget build(BuildContext context) {
     return AnimatedScale(
-      scale: selected ? 1.2 : 1.0,
+      scale: selected ? 1.15 : 1.0,
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOutBack,
       child: AnimatedSwitcher(
@@ -109,8 +98,180 @@ class _NavIcon extends StatelessWidget {
           opacity: anim,
           child: ScaleTransition(scale: anim, child: child),
         ),
-        child: Icon(icon, key: ValueKey(icon)),
+        child: Icon(icon, key: ValueKey(icon), color: color),
       ),
     );
   }
+}
+
+/// Liquid bottom bar: a gradient rounded bar whose top edge humps up
+/// under the selected item and slides between tabs (Dribbble-style).
+/// The active icon/label lift into the hump and turn solid.
+class _BumpNavBar extends StatefulWidget {
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
+  const _BumpNavBar({required this.selectedIndex, required this.onSelect});
+
+  @override
+  State<_BumpNavBar> createState() => _BumpNavBarState();
+}
+
+class _BumpNavBarState extends State<_BumpNavBar>
+    with SingleTickerProviderStateMixin {
+  /// Height of the hump above the bar's flat top edge.
+  static const bumpH = 26.0;
+  static const _barH = 62.0;
+  static const _lift = 17.0;
+
+  /// Continuous visual position of the hump in tab units (0.0 … n-1).
+  /// Sliding it across integer values produces the liquid travel motion.
+  late final AnimationController _pos = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 550),
+    lowerBound: 0,
+    upperBound: (_AppShellState._dests.length - 1).toDouble(),
+  )..value = widget.selectedIndex.toDouble();
+
+  @override
+  void didUpdateWidget(covariant _BumpNavBar old) {
+    super.didUpdateWidget(old);
+    if (old.selectedIndex != widget.selectedIndex) {
+      _pos.animateTo(widget.selectedIndex.toDouble(),
+          curve: Curves.easeInOutCubic);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pos.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: bumpH + _barH,
+        child: AnimatedBuilder(
+          animation: _pos,
+          builder: (context, _) => Stack(children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _BarPainter(
+                  position: _pos.value,
+                  count: _AppShellState._dests.length,
+                  begin: cs.primary,
+                  end: cs.tertiary,
+                  rtl: Directionality.of(context) == TextDirection.rtl,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: bumpH,
+              bottom: 0,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < _AppShellState._dests.length; i++)
+                    Expanded(child: _item(i, cs)),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _item(int i, ColorScheme cs) {
+    final d = _AppShellState._dests[i];
+    // 1.0 when the hump is exactly on this tab → 0.0 a full tab away.
+    final t = 1 - (_pos.value - i).abs().clamp(0.0, 1.0);
+    final selected = t > 0.5;
+    final solid = cs.onPrimary;
+    final dim = cs.onPrimary.withValues(alpha: 0.62);
+    final color = Color.lerp(dim, solid, t)!;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => widget.onSelect(i),
+      child: Transform.translate(
+        offset: Offset(0, -_lift * Curves.easeOut.transform(t)),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _NavIcon(selected ? d.$2 : d.$1, selected, color),
+            Text(
+              Strings.t(d.$3),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight:
+                    FontWeight.lerp(FontWeight.w400, FontWeight.w700, t),
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Paints the rounded gradient bar with a smooth bezier hump on its top
+/// edge centered under the tab at [position].
+class _BarPainter extends CustomPainter {
+  final double position;
+  final int count;
+  final Color begin, end;
+  final bool rtl;
+  const _BarPainter({
+    required this.position,
+    required this.count,
+    required this.begin,
+    required this.end,
+    required this.rtl,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final itemW = size.width / count;
+    var cx = (position + 0.5) * itemW;
+    if (rtl) cx = size.width - cx;
+    const top = _BumpNavBarState.bumpH;
+    const bw = 84.0;
+    const r = 26.0;
+    final path = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(0, top + r)
+      ..quadraticBezierTo(0, top, r, top)
+      ..lineTo(cx - bw / 2, top)
+      ..cubicTo(cx - bw * 0.18, top, cx - bw * 0.30, 0, cx, 0)
+      ..cubicTo(cx + bw * 0.30, 0, cx + bw * 0.18, top, cx + bw / 2, top)
+      ..lineTo(size.width - r, top)
+      ..quadraticBezierTo(size.width, top, size.width, top + r)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawShadow(path, Colors.black45, 8, true);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [begin, end],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BarPainter old) =>
+      old.position != position ||
+      old.begin != begin ||
+      old.end != end ||
+      old.count != count ||
+      old.rtl != rtl;
 }
