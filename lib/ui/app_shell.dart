@@ -162,8 +162,10 @@ class _BumpNavBarState extends State<_BumpNavBar>
                 painter: _BarPainter(
                   position: _pos.value,
                   count: _AppShellState._dests.length,
-                  begin: cs.primary,
-                  end: cs.tertiary,
+                  // Sage → amber gradient (fixed tones — scheme primaries
+                  // from a seed skew muddy on a wide gradient surface).
+                  begin: const Color(0xFF6E9B8A),
+                  end: const Color(0xFFB0A56B),
                   rtl: Directionality.of(context) == TextDirection.rtl,
                 ),
               ),
@@ -238,22 +240,26 @@ class _BarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final itemW = size.width / count;
-    var cx = (position + 0.5) * itemW;
-    if (rtl) cx = size.width - cx;
-    const top = _BumpNavBarState.bumpH;
     const bw = 84.0;
+    const top = _BumpNavBarState.bumpH;
     const r = 26.0;
+    // Keep the hump fully inside the bar — on the edge tabs its wing
+    // would otherwise slide offscreen and clip into a square blob.
+    var cx =
+        ((position + 0.5) * itemW).clamp(bw / 2 + 10, size.width - bw / 2 - 10);
+    if (rtl) cx = size.width - cx;
     final path = Path()
-      ..moveTo(0, size.height)
-      ..lineTo(0, top + r)
+      ..moveTo(0, top + r)
       ..quadraticBezierTo(0, top, r, top)
       ..lineTo(cx - bw / 2, top)
       ..cubicTo(cx - bw * 0.18, top, cx - bw * 0.30, 0, cx, 0)
       ..cubicTo(cx + bw * 0.30, 0, cx + bw * 0.18, top, cx + bw / 2, top)
       ..lineTo(size.width - r, top)
       ..quadraticBezierTo(size.width, top, size.width, top + r)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
+      ..lineTo(size.width, size.height - r)
+      ..quadraticBezierTo(size.width, size.height, size.width - r, size.height)
+      ..lineTo(r, size.height)
+      ..quadraticBezierTo(0, size.height, 0, size.height - r)
       ..close();
     canvas.drawShadow(path, Colors.black45, 8, true);
     canvas.drawPath(

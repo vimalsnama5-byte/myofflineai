@@ -52,12 +52,109 @@ class AvatarController {
       onLog?.call('animation failed: $e');
     }
     onLog?.call('idle=$_idleAnim talk=$_talkAnim');
+    if (_idleAnim == null) {
+      await _relaxArms();
+    }
     try {
       await _frameCamera();
     } catch (e) {
       onLog?.call('camera failed: $e');
     }
     _startBlinkLoop();
+  }
+
+  /// Drops T-posed arms to the model's sides: finds each arm's bone
+  /// chain by name, measures the arm direction in world space and
+  /// rigidly rotates the chain about the shoulder pivot toward a
+  /// mostly-down target. Skipped when a skeletal idle animation plays
+  /// (it would overwrite the pose every frame).
+  Future<void> _relaxArms() async {
+    final asset = _asset;
+    if (asset == null) return;
+    try {
+      final names =
+          (await asset.getBoneNames()).map((n) => n.toLowerCase()).toList();
+      final bones = await asset.getBones();
+      if (bones.isEmpty || names.length != bones.length) {
+        onLog?.call('arms: no usable bone list');
+        return;
+      }
+      const parts = [
+        'arm', 'hand', 'wrist', 'elbow', 'thumb', 'index',
+        'middle', 'ring', 'pinky', 'little', 'finger'
+      ];
+      bool onSide(String n, bool left) => left
+          ? n.contains('left') ||
+              n.contains('_l_') ||
+              n.endsWith('_l') ||
+              n.endsWith('.l')
+          : n.contains('right') ||
+              n.contains('_r_') ||
+              n.endsWith('_r') ||
+              n.endsWith('.r');
+      bool isArm(String n) =>
+          parts.any(n.contains) &&
+          !n.contains('clavicle') &&
+          !n.contains('shoulder');
+      bool isUpper(String n) =>
+          (n.contains('upperarm') || n.contains('upper_arm')) ||
+          (n.contains('arm') &&
+              !n.contains('fore') &&
+              !n.contains('lower') &&
+              !n.contains('hand') &&
+              !n.contains('wrist'));
+
+      var done = 0;
+      for (final left in [true, false]) {
+        final chain = <int>[
+          for (var i = 0; i < names.length; i++)
+            if (isArm(names[i]) && onSide(names[i], left)) i,
+        ];
+        final root = chain.indexWhere((i) => isUpper(names[i]));
+        final hand =
+            chain.indexWhere((i) => names[i].contains('hand'));
+        if (root < 0 || hand < 0) continue;
+        final pivot =
+            (await asset.getWorldTransform(entity: bones[chain[root]]))
+                .getTranslation();
+        final handPos =
+            (await asset.getWorldTransform(entity: bones[chain[hand]]))
+                .getTranslation();
+        final dir = handPos - pivot;
+        if (dir.length < 1e-4) continue;
+        dir.normalize();
+        if (dir.y < -0.5) continue; // arms already relaxed
+        // Target: mostly straight down, slightly out to the same side.
+        final target = vm.Vector3(dir.x * 0.35, -1, dir.z).normalized();
+        final axis = dir.cross(target)..normalize();
+        final angle =
+            acos(dir.dot(target).clamp(-1.0, 1.0)).clamp(0.0, 1.4);
+        final delta = vm.Matrix4.identity()
+          ..multiply(
+              vm.Matrix4.translationValues(pivot.x, pivot.y, pivot.z))
+          ..multiply(vm.Matrix4.compose(vm.Vector3.zero(),
+              vm.Quaternion.axisAngle(axis, angle), vm.Vector3.all(1.0)))
+          ..multiply(vm.Matrix4.translationValues(
+              -pivot.x, -pivot.y, -pivot.z));
+        final targets = <ThermionEntity>[
+          asset.entity,
+          ...await asset.getChildEntities(),
+        ];
+        for (final i in chain) {
+          final world = await asset.getWorldTransform(entity: bones[i]);
+          final posed = delta * world;
+          for (final t in targets) {
+            try {
+              await asset.setBoneTransform(i, posed, entity: t);
+            } catch (_) {}
+          }
+        }
+        done++;
+      }
+      onLog?.call('arms relaxed: $done');
+    } catch (e) {
+      onLog?.call('arms failed: $e');
+    }
   }
 
   /// After transformToUnitCube the asset fits a 1×1×1 box at the origin
@@ -75,14 +172,14 @@ class AvatarController {
       return;
     }
     if (_hasMouth) {
-      // Lip-sync model: head and shoulders, mouth clearly visible.
-      await camera.lookAt(vm.Vector3(0, 0.36, 0.95),
-          focus: vm.Vector3(0, 0.32, 0));
+      // Lip-sync model: full head + shoulders, mouth clearly visible.
+      await camera.lookAt(vm.Vector3(0, 0.38, 1.10),
+          focus: vm.Vector3(0, 0.30, 0));
       onLog?.call('camera: head & shoulders');
     } else {
       // Gesture-only characters (e.g. Xbot): upper body.
-      await camera.lookAt(vm.Vector3(0, 0.30, 1.30),
-          focus: vm.Vector3(0, 0.26, 0));
+      await camera.lookAt(vm.Vector3(0, 0.30, 1.35),
+          focus: vm.Vector3(0, 0.24, 0));
       onLog?.call('camera: upper body');
     }
   }

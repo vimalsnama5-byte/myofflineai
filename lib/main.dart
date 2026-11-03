@@ -33,8 +33,8 @@ Future<void> main() async {
   runApp(const PacketAiApp());
 }
 
-/// Ivory: warm cream surfaces with muted olive-gold accents.
-const _seed = Color(0xFFC8B787);
+/// Ivory: warm cream surfaces with fresh sage-teal accents.
+const _seed = Color(0xFF7FA48A);
 const _ivorySurface = Color(0xFFFDFBF2);
 
 ThemeData _theme(Brightness b) {

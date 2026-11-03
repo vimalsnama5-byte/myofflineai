@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:thermion_flutter/thermion_flutter.dart';
+import 'package:thermion_flutter/thermion_flutter.dart' hide Material;
 import 'package:vector_math/vector_math_64.dart' as vm;
 
 import '../services/app_settings.dart';
@@ -157,9 +157,24 @@ class _ChatPageState extends State<ChatPage> {
       _scrollToBottom();
     }
     final showAvatar = AppSettings.instance.showAvatar;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       drawer: _ChatDrawer(controller: c),
       appBar: AppBar(
+        leading: Builder(
+          builder: (context) => Padding(
+            padding: const EdgeInsets.only(left: 12, top: 8, bottom: 8),
+            child: Material(
+              color: scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Scaffold.of(context).openDrawer(),
+                child: const Icon(Icons.menu_rounded),
+              ),
+            ),
+          ),
+        ),
         title: Text(
           c.conversationTitle.isEmpty
               ? Strings.t('new_chat')
