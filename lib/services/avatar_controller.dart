@@ -29,6 +29,12 @@ class AvatarController {
 
   Future<void> attach(ThermionViewer viewer, String glbPath) async {
     _viewer = viewer;
+    try {
+      // Transparent viewport: alpha from Filament composits over Flutter.
+      await viewer.view.setBlendMode(BlendMode.transparent);
+    } catch (e) {
+      onLog?.call('blend mode failed: $e');
+    }
     final bytes = await File(glbPath).readAsBytes();
     _asset = await viewer.loadGltfFromBuffer(bytes);
     await _asset!.transformToUnitCube();
@@ -54,33 +60,31 @@ class AvatarController {
     _startBlinkLoop();
   }
 
-  /// After transformToUnitCube the asset fits a 1×1×1 box at the origin.
-  /// Characters with a head bone get a close-up (face for lip-sync models,
-  /// upper body for gesture-only ones); others get the whole-model view.
+  /// After transformToUnitCube the asset fits a 1×1×1 box at the origin
+  /// (feet ≈ y -0.5, head ≈ y +0.45). Fixed framings — measured head-bone
+  /// positions proved unreliable across rigs and could land the camera
+  /// inside the model.
   Future<void> _frameCamera() async {
     final viewer = _viewer;
     if (viewer == null) return;
     final camera = await viewer.getActiveCamera();
-    final hasSkeleton = await _hasSkeleton();
-    if (!hasSkeleton) {
+    if (!(await _hasSkeleton())) {
       // Head-only / prop models: show the whole unit cube.
-      await camera.lookAt(vm.Vector3(0, 0.05, 1.5), focus: vm.Vector3(0, 0, 0));
+      await camera.lookAt(vm.Vector3(0, 0.05, 1.55), focus: vm.Vector3(0, 0, 0));
       onLog?.call('camera: whole model');
       return;
     }
-    // Full-body character: the head sits near the top of the unit cube.
-    // Use the real head bone when it looks plausible, else a safe estimate.
-    var head = await _headPosition();
-    if (head == null || head.y < 0.1 || head.y > 0.55 || head.x.abs() > 0.2) {
-      head = vm.Vector3(0, 0.38, 0);
+    if (_hasMouth) {
+      // Lip-sync model: head and shoulders, mouth clearly visible.
+      await camera.lookAt(vm.Vector3(0, 0.36, 0.95),
+          focus: vm.Vector3(0, 0.32, 0));
+      onLog?.call('camera: head & shoulders');
+    } else {
+      // Gesture-only characters (e.g. Xbot): upper body.
+      await camera.lookAt(vm.Vector3(0, 0.30, 1.30),
+          focus: vm.Vector3(0, 0.26, 0));
+      onLog?.call('camera: upper body');
     }
-    final face = _hasMouth;
-    final focus = vm.Vector3(head.x, head.y - (face ? 0.03 : 0.15), head.z);
-    await camera.lookAt(
-        vm.Vector3(focus.x, focus.y + 0.02, focus.z + (face ? 0.6 : 1.1)),
-        focus: focus);
-    onLog?.call('camera: ${face ? 'face' : 'upper body'} at '
-        '${head.y.toStringAsFixed(2)}');
   }
 
   Future<bool> _hasSkeleton() async {
@@ -88,32 +92,6 @@ class AvatarController {
       return (await _asset!.getBoneCount()) > 0;
     } catch (_) {
       return false;
-    }
-  }
-
-  /// World position of the skeleton's head bone, if the model has one.
-  Future<vm.Vector3?> _headPosition() async {
-    final asset = _asset;
-    if (asset == null) return null;
-    try {
-      final names = await asset.getBoneNames();
-      if (names.isEmpty) return null;
-      final lower = names.map((n) => n.toLowerCase()).toList();
-      var i = lower.indexWhere((n) =>
-          n == 'head' ||
-          n.endsWith(':head') ||
-          n.endsWith('_head') ||
-          n.endsWith('.head'));
-      if (i < 0) {
-        i = lower.indexWhere((n) =>
-            n.contains('head') && !n.contains('top') && !n.contains('end'));
-      }
-      if (i < 0) return null;
-      final bones = await asset.getBones();
-      if (i >= bones.length) return null;
-      return (await asset.getWorldTransform(entity: bones[i])).getTranslation();
-    } catch (_) {
-      return null;
     }
   }
 
@@ -125,6 +103,8 @@ class AvatarController {
     for (final entity in children) {
       final names = await asset.getMorphTargetNames(entity: entity);
       if (names.isEmpty) continue;
+      // Log the raw names so lip-sync misses are diagnosable in Debug logs.
+      onLog?.call('morphs: ${names.take(16).join(',')}');
       // Names may be prefixed, e.g. "Face_Blendshape.Fcl_MTH_A" (VRM).
       final lower = names
           .map((n) => n.toLowerCase().split('.').last.split('/').last)
@@ -257,6 +237,7 @@ class AvatarController {
     final asset = _asset;
     if (asset == null) return;
     _speaking = true;
+    onLog?.call('speak: env=${envelope.length} mouth=$_hasMouth');
     _envelope = envelope;
     _envIndex = 0;
     _lipTimer?.cancel();

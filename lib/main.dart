@@ -3,6 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+import 'package:thermion_flutter/thermion_flutter.dart'
+    show
+        AndroidTextureSource,
+        NativeOptions,
+        ThermionFlutterOptions,
+        ThermionFlutterPlugin;
 
 import 'services/app_settings.dart';
 import 'services/memory_service.dart';
@@ -16,6 +22,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   sherpa.initBindings();
+  // Alpha-preserving Android texture path so the avatar viewport can be
+  // truly transparent (avatar floats over the chat background).
+  ThermionFlutterPlugin.instance.setOptions(const ThermionFlutterOptions(
+      nativeOptions: NativeOptions(
+          androidTextureSource: AndroidTextureSource.surfaceProducer)));
   await MemoryService.instance.init();
   await AppSettings.instance.load();
   Strings.setLang(await MemoryService.instance.getPref('language') ?? 'en');

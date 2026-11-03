@@ -212,7 +212,9 @@ class _ChatPageState extends State<ChatPage> {
           // if directLight/initialCameraPosition "change", and DirectLight
           // has no value equality (that error rendered as a grey box).
           initialCameraPosition: _cameraStart,
-          background: scheme.surfaceContainerHigh,
+          // Transparent: the avatar floats over the ivory chat background
+          // (alpha needs the surfaceProducer texture path set in main()).
+          background: Colors.transparent,
           manipulatorType: ManipulatorType.NONE,
           directLight: _sun,
           initial: const Center(child: CircularProgressIndicator()),
