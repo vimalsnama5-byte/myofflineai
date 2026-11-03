@@ -19,8 +19,15 @@ class AvatarController {
   int _envIndex = 0;
   Timer? _lipTimer;
   Timer? _blinkTimer;
+  Timer? _swayTimer;
   final _rng = Random();
   bool _speaking = false;
+
+  // Procedural head sway (idle head movement for animation-less models).
+  int _headBone = -1;
+  vm.Matrix4? _headRest;
+  vm.Vector3 _headPivot = vm.Vector3.zero();
+  List<ThermionEntity> _boneTargets = const [];
 
   bool get hasAvatar => _asset != null;
 
@@ -52,8 +59,10 @@ class AvatarController {
       onLog?.call('animation failed: $e');
     }
     onLog?.call('idle=$_idleAnim talk=$_talkAnim');
+    await _findHeadBone();
     if (_idleAnim == null) {
       await _relaxArms();
+      _startHeadSway();
     }
     try {
       await _frameCamera();
@@ -61,6 +70,74 @@ class AvatarController {
       onLog?.call('camera failed: $e');
     }
     _startBlinkLoop();
+  }
+
+  /// Locates the head bone, captures its rest world transform and the
+  /// renderable entities that skinning writes go to (reused by the arm
+  /// relax pass and the idle sway).
+  Future<void> _findHeadBone() async {
+    final asset = _asset;
+    if (asset == null) return;
+    try {
+      _boneTargets = <ThermionEntity>[
+        asset.entity,
+        ...await asset.getChildEntities(),
+      ];
+      final names =
+          (await asset.getBoneNames()).map((n) => n.toLowerCase()).toList();
+      if (names.isEmpty) return;
+      var i = names.indexWhere((n) =>
+          n == 'head' ||
+          n.endsWith(':head') ||
+          n.endsWith('_head') ||
+          n.endsWith('.head'));
+      if (i < 0) {
+        i = names.indexWhere((n) =>
+            n.contains('head') && !n.contains('top') && !n.contains('end'));
+      }
+      if (i < 0) return;
+      final bones = await asset.getBones();
+      if (i >= bones.length) return;
+      _headBone = i;
+      _headRest = await asset.getWorldTransform(entity: bones[i]);
+      _headPivot = _headRest!.getTranslation();
+      onLog?.call('head bone: ${names[i]}');
+    } catch (e) {
+      onLog?.call('head bone failed: $e');
+    }
+  }
+
+  /// Slow sine-driven head tilt/yaw so the avatar isn't statue-still.
+  /// Writes the head bone's skinning matrix ~25×/s; skipped entirely
+  /// for models with their own skeletal animation.
+  void _startHeadSway() {
+    if (_headBone < 0 || _headRest == null || _asset == null) return;
+    var t = 0.0;
+    _swayTimer?.cancel();
+    _swayTimer = Timer.periodic(const Duration(milliseconds: 40), (_) async {
+      final asset = _asset;
+      final rest = _headRest;
+      if (asset == null || rest == null) return;
+      t += 0.04;
+      final q = vm.Quaternion.euler(
+        0.030 * sin(t * 1.1),
+        0.055 * sin(t * 0.7 + 1.3),
+        0.040 * sin(t * 0.9 + 0.5),
+      );
+      final delta = vm.Matrix4.identity()
+        ..multiply(vm.Matrix4.translationValues(
+            _headPivot.x, _headPivot.y, _headPivot.z))
+        ..multiply(vm.Matrix4.compose(
+            vm.Vector3.zero(), q, vm.Vector3.all(1.0)))
+        ..multiply(vm.Matrix4.translationValues(
+            -_headPivot.x, -_headPivot.y, -_headPivot.z));
+      final posed = delta * rest;
+      for (final target in _boneTargets) {
+        try {
+          await asset.setBoneTransform(_headBone, posed, entity: target);
+        } catch (_) {}
+      }
+    });
   }
 
   /// Drops T-posed arms to the model's sides: finds each arm's bone
@@ -136,14 +213,10 @@ class AvatarController {
               vm.Quaternion.axisAngle(axis, angle), vm.Vector3.all(1.0)))
           ..multiply(vm.Matrix4.translationValues(
               -pivot.x, -pivot.y, -pivot.z));
-        final targets = <ThermionEntity>[
-          asset.entity,
-          ...await asset.getChildEntities(),
-        ];
         for (final i in chain) {
           final world = await asset.getWorldTransform(entity: bones[i]);
           final posed = delta * world;
-          for (final t in targets) {
+          for (final t in _boneTargets) {
             try {
               await asset.setBoneTransform(i, posed, entity: t);
             } catch (_) {}
@@ -403,11 +476,14 @@ class AvatarController {
   void detach() {
     _lipTimer?.cancel();
     _blinkTimer?.cancel();
+    _swayTimer?.cancel();
     _lipTimer = null;
     _speaking = false;
     _talkPlaying = false;
     _idleAnim = null;
     _talkAnim = null;
+    _headBone = -1;
+    _headRest = null;
     _asset = null;
     _viewer = null;
     _morphEntities.clear();
@@ -416,6 +492,7 @@ class AvatarController {
   Future<void> dispose() async {
     _lipTimer?.cancel();
     _blinkTimer?.cancel();
+    _swayTimer?.cancel();
     final asset = _asset;
     _asset = null;
     _morphEntities.clear();
