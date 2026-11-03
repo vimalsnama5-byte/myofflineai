@@ -14,6 +14,7 @@ import 'model_manager.dart';
 /// A lightweight energy VAD auto-finishes after ~1.4 s of trailing silence.
 class SttService {
   sherpa.OfflineRecognizer? _recognizer;
+  bool _isNemo = false;
   AudioRecorder? _recorder;
   bool _autoStop = true;
   StreamSubscription<Uint8List>? _micSub;
@@ -32,7 +33,8 @@ class SttService {
   static const _sampleRate = 16000;
 
   /// [language] is a Whisper language code ('en', 'ta', 'hi', 'zh', …);
-  /// empty string lets Whisper auto-detect. Ignored by .en models.
+  /// empty string lets Whisper auto-detect. Ignored by .en models and by
+  /// NeMo-CTC models (IndicConformer — language baked into the weights).
   Future<void> loadModel(Directory modelDir, {String language = 'en'}) async {
     final encoder = await ModelManager.instance
         .findFile(modelDir, r'encoder.*\.onnx$');
@@ -40,10 +42,32 @@ class SttService {
         .findFile(modelDir, r'decoder.*\.onnx$');
     final tokens = await ModelManager.instance
         .findFile(modelDir, r'tokens\.txt$');
-    if (encoder == null || decoder == null || tokens == null) {
+    _recognizer?.free();
+    _recognizer = null;
+    if (encoder == null) {
+      // Single-file model: AI4Bharat IndicConformer (NeMo EncDec CTC).
+      final nemo = await ModelManager.instance
+          .findFile(modelDir, r'model.*\.onnx$');
+      if (nemo == null || tokens == null) {
+        throw StateError('STT model files missing in ${modelDir.path}');
+      }
+      _recognizer = sherpa.OfflineRecognizer(
+        sherpa.OfflineRecognizerConfig(
+          model: sherpa.OfflineModelConfig(
+            nemoCtc: sherpa.OfflineNemoEncDecCtcModelConfig(
+                model: nemo.path),
+            tokens: tokens.path,
+            numThreads: 2,
+            provider: 'cpu',
+          ),
+        ),
+      );
+      _isNemo = true;
+      return;
+    }
+    if (decoder == null || tokens == null) {
       throw StateError('STT model files missing in ${modelDir.path}');
     }
-    _recognizer?.free();
     _recognizer = sherpa.OfflineRecognizer(
       sherpa.OfflineRecognizerConfig(
         model: sherpa.OfflineModelConfig(
@@ -59,6 +83,7 @@ class SttService {
         ),
       ),
     );
+    _isNemo = false;
   }
 
   /// [autoStop] ends the take after trailing silence (chat); voice notes
@@ -118,8 +143,9 @@ class SttService {
   }
 
   /// Whisper only handles ~30 s per pass, so long takes are decoded in
-  /// 28 s segments and joined.
+  /// segments and joined. NeMo CTC takes much longer chunks.
   static const _segmentSamples = _sampleRate * 28;
+  static const _nemoSegmentSamples = _sampleRate * 120;
 
   Future<String> stopAndTranscribe() async {
     await _micSub?.cancel();
@@ -137,10 +163,9 @@ class SttService {
     _pending.clear();
 
     final parts = <String>[];
-    for (var start = 0; start < total; start += _segmentSamples) {
-      final end = start + _segmentSamples > total
-          ? total
-          : start + _segmentSamples;
+    final segSize = _isNemo ? _nemoSegmentSamples : _segmentSamples;
+    for (var start = 0; start < total; start += segSize) {
+      final end = start + segSize > total ? total : start + segSize;
       if (end - start < _sampleRate ~/ 2) break; // skip <0.5 s tails
       final stream = recognizer.createStream();
       try {

@@ -34,9 +34,9 @@ class ModelSpec {
   final String? hfRepo;
   final String? hfIncludePrefix;
 
-  /// ISO 639-1 language this model speaks (TTS voices only). Matched
-  /// against the assistant language so a compatible voice can be
-  /// auto-selected on language changes.
+  /// ISO 639-1 language this model serves (TTS voices / Indic STT).
+  /// Matched against the assistant language so a compatible voice can
+  /// be auto-selected on language changes.
   final String? lang;
 
   const ModelSpec({
@@ -108,7 +108,30 @@ const kLlmModels = <ModelSpec>[
   ),
 ];
 
-const kSttModels = <ModelSpec>[
+/// AI4Bharat IndicConformer (NeMo CTC, int8) — one per-language model in
+/// parismitaglobalsolutions/indicconformer-sherpa-onnx, sharing a root
+/// tokens.txt. Far better Indic recognition than whisper-tiny.
+ModelSpec _indicStt(String code, String label) => ModelSpec(
+      kind: ModelKind.stt,
+      id: 'indic-$code',
+      name: 'IndicConformer $label',
+      description: 'AI4Bharat — best accuracy for $label speech.',
+      sizeBytes: 198000000,
+      lang: code,
+      files: [
+        ModelFileItem(
+          '$_hf/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/main/$code/model.int8.onnx',
+          'model.int8.onnx',
+        ),
+        ModelFileItem(
+          '$_hf/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/main/tokens.txt',
+          'tokens.txt',
+        ),
+      ],
+    );
+
+// Not const: IndicConformer entries are built by _indicStt().
+final kSttModels = <ModelSpec>[
   ModelSpec(
     kind: ModelKind.stt,
     id: 'whisper-tiny-en',
@@ -151,6 +174,17 @@ const kSttModels = <ModelSpec>[
       ),
     ],
   ),
+  for (final e in [
+    ('ta', 'தமிழ்'),
+    ('hi', 'हिन्दी'),
+    ('ml', 'മലയാളം'),
+    ('te', 'తెలుగు'),
+    ('kn', 'ಕನ್ನಡ'),
+    ('bn', 'বাংলা'),
+    ('mr', 'मराठी'),
+    ('ur', 'اردو'),
+  ])
+    _indicStt(e.$1, e.$2),
 ];
 
 // Not const: rhasspy entries are built by _rhasspyVoice().

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -69,7 +70,7 @@ class _AppShellState extends State<AppShell> {
             SettingsPage(controller: _controller),
           ],
         ),
-        bottomNavigationBar: _BumpNavBar(
+        bottomNavigationBar: _GooNavBar(
           selectedIndex: _tab,
           onSelect: (i) => setState(() => _tab = i),
         ),
@@ -107,177 +108,173 @@ class _NavIcon extends StatelessWidget {
 /// Liquid bottom bar: a gradient rounded bar whose top edge humps up
 /// under the selected item and slides between tabs (Dribbble-style).
 /// The active icon/label lift into the hump and turn solid.
-class _BumpNavBar extends StatefulWidget {
+class _GooNavBar extends StatefulWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelect;
-  const _BumpNavBar({required this.selectedIndex, required this.onSelect});
+  const _GooNavBar({required this.selectedIndex, required this.onSelect});
 
   @override
-  State<_BumpNavBar> createState() => _BumpNavBarState();
+  State<_GooNavBar> createState() => _GooNavBarState();
 }
 
-class _BumpNavBarState extends State<_BumpNavBar>
-    with SingleTickerProviderStateMixin {
-  /// Height of the hump above the bar's flat top edge.
-  static const bumpH = 26.0;
-  static const _barH = 62.0;
-  static const _lift = 17.0;
+/// Gooey bottom bar: a floating dark pill with a white blob indicator
+/// that stretches into a liquid bridge while it travels between tabs
+/// (two lobes — the trailing one chases the leading one elastically).
+class _GooNavBarState extends State<_GooNavBar>
+    with TickerProviderStateMixin {
+  static const _barH = 64.0;
+  static const _blobR = 23.0;
+  static const _barColor = Color(0xFF17171B);
+  static const _gooColor = Color(0xFFFBF7EC);
 
-  /// Continuous visual position of the hump in tab units (0.0 … n-1).
-  /// Sliding it across integer values produces the liquid travel motion.
-  late final AnimationController _pos = AnimationController(
+  /// Leading edge of the blob (smooth slide).
+  late final AnimationController _lead = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 550),
+    duration: const Duration(milliseconds: 430),
+    lowerBound: 0,
+    upperBound: (_AppShellState._dests.length - 1).toDouble(),
+  )..value = widget.selectedIndex.toDouble();
+
+  /// Trailing edge (elastic — lags, overshoots, snaps). The gap between
+  /// the two controllers is what stretches the blob.
+  late final AnimationController _trail = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 780),
     lowerBound: 0,
     upperBound: (_AppShellState._dests.length - 1).toDouble(),
   )..value = widget.selectedIndex.toDouble();
 
   @override
-  void didUpdateWidget(covariant _BumpNavBar old) {
+  void didUpdateWidget(covariant _GooNavBar old) {
     super.didUpdateWidget(old);
     if (old.selectedIndex != widget.selectedIndex) {
-      _pos.animateTo(widget.selectedIndex.toDouble(),
-          curve: Curves.easeInOutCubic);
+      final t = widget.selectedIndex.toDouble();
+      _lead.animateTo(t, curve: Curves.easeInOutCubic);
+      _trail.animateTo(t, curve: Curves.elasticOut);
     }
   }
 
   @override
   void dispose() {
-    _pos.dispose();
+    _lead.dispose();
+    _trail.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
-      child: SizedBox(
-        height: bumpH + _barH,
-        child: AnimatedBuilder(
-          animation: _pos,
-          builder: (context, _) => Stack(children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _BarPainter(
-                  position: _pos.value,
-                  count: _AppShellState._dests.length,
-                  // Sage → amber gradient (fixed tones — scheme primaries
-                  // from a seed skew muddy on a wide gradient surface).
-                  begin: const Color(0xFF6E9B8A),
-                  end: const Color(0xFFB0A56B),
-                  rtl: Directionality.of(context) == TextDirection.rtl,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: SizedBox(
+          height: _barH,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_lead, _trail]),
+            builder: (context, _) => Stack(children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _GooPainter(
+                    lead: _lead.value,
+                    trail: _trail.value,
+                    count: _AppShellState._dests.length,
+                    bar: _barColor,
+                    goo: _gooColor,
+                    radius: _blobR,
+                    rtl: Directionality.of(context) == TextDirection.rtl,
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: bumpH,
-              bottom: 0,
-              child: Row(
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = 0; i < _AppShellState._dests.length; i++)
-                    Expanded(child: _item(i, cs)),
+                    Expanded(child: _item(i)),
                 ],
               ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       ),
     );
   }
 
-  Widget _item(int i, ColorScheme cs) {
+  Widget _item(int i) {
     final d = _AppShellState._dests[i];
-    // 1.0 when the hump is exactly on this tab → 0.0 a full tab away.
-    final t = 1 - (_pos.value - i).abs().clamp(0.0, 1.0);
+    // 1.0 when the blob is exactly on this tab → 0.0 a full tab away.
+    final t = 1 - (_lead.value - i).abs().clamp(0.0, 1.0);
     final selected = t > 0.5;
-    final solid = cs.onPrimary;
-    final dim = cs.onPrimary.withValues(alpha: 0.62);
-    final color = Color.lerp(dim, solid, t)!;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => widget.onSelect(i),
-      child: Transform.translate(
-        offset: Offset(0, -_lift * Curves.easeOut.transform(t)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _NavIcon(selected ? d.$2 : d.$1, selected, color),
-            Text(
-              Strings.t(d.$3),
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight:
-                    FontWeight.lerp(FontWeight.w400, FontWeight.w700, t),
-                color: color,
-              ),
-            ),
-          ],
-        ),
+    final color = Color.lerp(
+        Colors.white.withValues(alpha: 0.72), const Color(0xFF1B1B1F), t)!;
+    return Tooltip(
+      message: Strings.t(d.$3),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onSelect(i),
+        child: Center(child: _NavIcon(selected ? d.$2 : d.$1, selected, color)),
       ),
     );
   }
 }
 
-/// Paints the rounded gradient bar with a smooth bezier hump on its top
-/// edge centered under the tab at [position].
-class _BarPainter extends CustomPainter {
-  final double position;
+/// Paints the dark pill plus the metaball: two white lobes joined by a
+/// bridge that thins as they separate (the gooey neck in the reference).
+class _GooPainter extends CustomPainter {
+  final double lead, trail;
   final int count;
-  final Color begin, end;
+  final Color bar, goo;
+  final double radius;
   final bool rtl;
-  const _BarPainter({
-    required this.position,
+  const _GooPainter({
+    required this.lead,
+    required this.trail,
     required this.count,
-    required this.begin,
-    required this.end,
+    required this.bar,
+    required this.goo,
+    required this.radius,
     required this.rtl,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final itemW = size.width / count;
-    const bw = 84.0;
-    const top = _BumpNavBarState.bumpH;
-    const r = 26.0;
-    // Keep the hump fully inside the bar — on the edge tabs its wing
-    // would otherwise slide offscreen and clip into a square blob.
-    var cx =
-        ((position + 0.5) * itemW).clamp(bw / 2 + 10, size.width - bw / 2 - 10);
-    if (rtl) cx = size.width - cx;
-    final path = Path()
-      ..moveTo(0, top + r)
-      ..quadraticBezierTo(0, top, r, top)
-      ..lineTo(cx - bw / 2, top)
-      ..cubicTo(cx - bw * 0.18, top, cx - bw * 0.30, 0, cx, 0)
-      ..cubicTo(cx + bw * 0.30, 0, cx + bw * 0.18, top, cx + bw / 2, top)
-      ..lineTo(size.width - r, top)
-      ..quadraticBezierTo(size.width, top, size.width, top + r)
-      ..lineTo(size.width, size.height - r)
-      ..quadraticBezierTo(size.width, size.height, size.width - r, size.height)
-      ..lineTo(r, size.height)
-      ..quadraticBezierTo(0, size.height, 0, size.height - r)
-      ..close();
-    canvas.drawShadow(path, Colors.black45, 8, true);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [begin, end],
-        ).createShader(Offset.zero & size),
-    );
+    double cxFor(double pos) {
+      var x = (pos + 0.5) * itemW;
+      if (rtl) x = size.width - x;
+      return x.clamp(radius + 6, size.width - radius - 6);
+    }
+
+    final barR =
+        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(30));
+    canvas.drawShadow(
+        Path()..addRRect(barR), Colors.black38, 10, true);
+    canvas.drawRRect(barR, Paint()..color = bar);
+
+    final cy = size.height / 2;
+    final a = cxFor(lead);
+    final b = cxFor(trail);
+    final minX = min(a, b);
+    final maxX = max(a, b);
+    final dist = maxX - minX;
+    final gooPaint = Paint()..color = goo;
+    if (dist > 1) {
+      // The neck thins as the lobes pull apart — metaball effect.
+      final neckH =
+          (radius * 2 * (1 - (dist / itemW * 1.4).clamp(0.0, 0.82)))
+              .clamp(8.0, radius * 2);
+      canvas.drawRect(
+          Rect.fromLTRB(minX, cy - neckH / 2, maxX, cy + neckH / 2), gooPaint);
+    }
+    canvas.drawCircle(Offset(minX, cy), radius, gooPaint);
+    canvas.drawCircle(Offset(maxX, cy), radius, gooPaint);
   }
 
   @override
-  bool shouldRepaint(_BarPainter old) =>
-      old.position != position ||
-      old.begin != begin ||
-      old.end != end ||
+  bool shouldRepaint(_GooPainter old) =>
+      old.lead != lead ||
+      old.trail != trail ||
+      old.bar != bar ||
+      old.goo != goo ||
       old.count != count ||
       old.rtl != rtl;
 }
