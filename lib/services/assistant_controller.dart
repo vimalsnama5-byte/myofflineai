@@ -221,7 +221,15 @@ class AssistantController extends ChangeNotifier {
     if (isReady) status = Strings.t('ready');
     await _m.setPref('language', code);
     log('Language -> $code');
-    if (stt.isListening) await stt.cancel();
+
+    // Stop every in-flight native op BEFORE freeing the recognizer/TTS —
+    // freeing while a decode/synthesis/playback is running is a native
+    // crash. The recognizer+voice reload below still takes a moment
+    // (native model loads are synchronous).
+    if (stt.isListening || recordingNote) await stt.cancel();
+    recordingNote = false;
+    await interrupt();
+
     try {
       await stt.loadModel(await _installDirFor(ModelKind.stt),
           language: AppLanguages.byCode(code).whisper);

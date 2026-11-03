@@ -24,6 +24,15 @@ class _AppShellState extends State<AppShell> {
   final _controller = AssistantController();
   int _tab = 0;
 
+  /// (outline icon, filled icon, label key) per tab.
+  static const _dests = [
+    (Icons.chat_bubble_outline, Icons.chat_bubble, 'tab_chat'),
+    (Icons.sticky_note_2_outlined, Icons.sticky_note_2, 'tab_notes'),
+    (Icons.description_outlined, Icons.description, 'tab_docs'),
+    (Icons.mic_none, Icons.mic, 'tab_voice'),
+    (Icons.settings_outlined, Icons.settings, 'tab_settings'),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -57,29 +66,43 @@ class _AppShellState extends State<AppShell> {
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() => _tab = i),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          animationDuration: const Duration(milliseconds: 400),
           destinations: [
-            NavigationDestination(
-                icon: const Icon(Icons.chat_bubble_outline),
-                selectedIcon: const Icon(Icons.chat_bubble),
-                label: Strings.t('tab_chat')),
-            NavigationDestination(
-                icon: const Icon(Icons.sticky_note_2_outlined),
-                selectedIcon: const Icon(Icons.sticky_note_2),
-                label: Strings.t('tab_notes')),
-            NavigationDestination(
-                icon: const Icon(Icons.description_outlined),
-                selectedIcon: const Icon(Icons.description),
-                label: Strings.t('tab_docs')),
-            NavigationDestination(
-                icon: const Icon(Icons.mic_none),
-                selectedIcon: const Icon(Icons.mic),
-                label: Strings.t('tab_voice')),
-            NavigationDestination(
-                icon: const Icon(Icons.settings_outlined),
-                selectedIcon: const Icon(Icons.settings),
-                label: Strings.t('tab_settings')),
+            for (final d in _dests)
+              NavigationDestination(
+                // icon and selectedIcon are the same widget type so the
+                // element is reused and _NavIcon animates on the swap.
+                icon: _NavIcon(d.$1, false),
+                selectedIcon: _NavIcon(d.$2, true),
+                label: Strings.t(d.$3),
+              ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Nav icon that pops (scale) and cross-fades between the outline and
+/// filled glyph when its tab is selected.
+class _NavIcon extends StatelessWidget {
+  final IconData icon;
+  final bool selected;
+  const _NavIcon(this.icon, this.selected);
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedScale(
+      scale: selected ? 1.2 : 1.0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutBack,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(scale: anim, child: child),
+        ),
+        child: Icon(icon, key: ValueKey(icon)),
       ),
     );
   }

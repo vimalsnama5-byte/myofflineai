@@ -22,7 +22,9 @@ Future<void> main() async {
   runApp(const PacketAiApp());
 }
 
-const _seed = Color(0xFF1E9E55);
+/// Ivory: warm cream surfaces with muted olive-gold accents.
+const _seed = Color(0xFFC8B787);
+const _ivorySurface = Color(0xFFFDFBF2);
 
 ThemeData _theme(Brightness b) {
   final scheme = ColorScheme.fromSeed(seedColor: _seed, brightness: b);
@@ -30,16 +32,17 @@ ThemeData _theme(Brightness b) {
     colorScheme: scheme,
     useMaterial3: true,
     scaffoldBackgroundColor:
-        b == Brightness.light ? Colors.white : scheme.surface,
+        b == Brightness.light ? _ivorySurface : scheme.surface,
     appBarTheme: AppBarTheme(
-      backgroundColor: b == Brightness.light ? Colors.white : scheme.surface,
+      backgroundColor:
+          b == Brightness.light ? _ivorySurface : scheme.surface,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: TextStyle(
           fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor:
-          b == Brightness.light ? Colors.white : scheme.surfaceContainer,
+          b == Brightness.light ? _ivorySurface : scheme.surfaceContainer,
       indicatorColor: scheme.primaryContainer,
     ),
     inputDecorationTheme: InputDecorationTheme(
