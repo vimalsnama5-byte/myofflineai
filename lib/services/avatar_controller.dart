@@ -24,6 +24,9 @@ class AvatarController {
 
   bool get hasAvatar => _asset != null;
 
+  /// Diagnostic sink (wired to the app's Debug logs).
+  void Function(String message)? onLog;
+
   Future<void> attach(ThermionViewer viewer, String glbPath) async {
     _viewer = viewer;
     final bytes = await File(glbPath).readAsBytes();
@@ -31,13 +34,23 @@ class AvatarController {
     await _asset!.transformToUnitCube();
     try {
       await _scanMorphs();
-    } catch (_) {
+    } catch (e) {
       // No usable morph targets — avatar still renders, just no lip sync.
+      onLog?.call('morph scan failed: $e');
     }
+    onLog?.call('mouth=${_hasMouth ? 'yes' : 'no'} '
+        'faces=${_morphEntities.length}');
     try {
       await _startIdleAnimation();
-    } catch (_) {}
-    await _frameCamera();
+    } catch (e) {
+      onLog?.call('animation failed: $e');
+    }
+    onLog?.call('idle=$_idleAnim talk=$_talkAnim');
+    try {
+      await _frameCamera();
+    } catch (e) {
+      onLog?.call('camera failed: $e');
+    }
     _startBlinkLoop();
   }
 
@@ -48,15 +61,34 @@ class AvatarController {
     final viewer = _viewer;
     if (viewer == null) return;
     final camera = await viewer.getActiveCamera();
-    final head = await _headPosition();
-    if (head != null) {
-      final face = _hasMouth;
-      final focus = head + vm.Vector3(0, face ? 0.0 : -0.12, 0);
-      await camera.lookAt(focus + vm.Vector3(0, 0.02, face ? 0.42 : 0.95),
-          focus: focus);
+    final hasSkeleton = await _hasSkeleton();
+    if (!hasSkeleton) {
+      // Head-only / prop models: show the whole unit cube.
+      await camera.lookAt(vm.Vector3(0, 0.05, 1.5), focus: vm.Vector3(0, 0, 0));
+      onLog?.call('camera: whole model');
       return;
     }
-    await camera.lookAt(vm.Vector3(0, 0.1, 1.6), focus: vm.Vector3(0, 0, 0));
+    // Full-body character: the head sits near the top of the unit cube.
+    // Use the real head bone when it looks plausible, else a safe estimate.
+    var head = await _headPosition();
+    if (head == null || head.y < 0.1 || head.y > 0.55 || head.x.abs() > 0.2) {
+      head = vm.Vector3(0, 0.38, 0);
+    }
+    final face = _hasMouth;
+    final focus = vm.Vector3(head.x, head.y - (face ? 0.03 : 0.15), head.z);
+    await camera.lookAt(
+        vm.Vector3(focus.x, focus.y + 0.02, focus.z + (face ? 0.6 : 1.1)),
+        focus: focus);
+    onLog?.call('camera: ${face ? 'face' : 'upper body'} at '
+        '${head.y.toStringAsFixed(2)}');
+  }
+
+  Future<bool> _hasSkeleton() async {
+    try {
+      return (await _asset!.getBoneCount()) > 0;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// World position of the skeleton's head bone, if the model has one.
@@ -79,10 +111,7 @@ class AvatarController {
       if (i < 0) return null;
       final bones = await asset.getBones();
       if (i >= bones.length) return null;
-      final p = (await asset.getWorldTransform(entity: bones[i])).getTranslation();
-      // Sanity: must lie inside the unit cube produced above.
-      if (p.x.abs() > 0.8 || p.y.abs() > 0.8 || p.z.abs() > 0.8) return null;
-      return p;
+      return (await asset.getWorldTransform(entity: bones[i])).getTranslation();
     } catch (_) {
       return null;
     }

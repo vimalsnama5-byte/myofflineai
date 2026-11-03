@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import 'services/app_settings.dart';
@@ -13,6 +14,7 @@ import 'ui/setup_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   sherpa.initBindings();
   await MemoryService.instance.init();
   await AppSettings.instance.load();
@@ -83,6 +85,25 @@ class _PacketAiAppState extends State<PacketAiApp> {
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
         themeMode: AppSettings.instance.themeMode,
+        // Edge-to-edge: transparent nav bar (no grey scrim) with icons that
+        // match the theme; screens pad themselves above the buttons.
+        builder: (context, child) {
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: (dark
+                    ? SystemUiOverlayStyle.light
+                    : SystemUiOverlayStyle.dark)
+                .copyWith(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarDividerColor: Colors.transparent,
+              systemNavigationBarContrastEnforced: false,
+              systemNavigationBarIconBrightness:
+                  dark ? Brightness.light : Brightness.dark,
+            ),
+            child: child!,
+          );
+        },
         home: FutureBuilder<_Boot>(
           future: _boot,
           builder: (context, snap) {

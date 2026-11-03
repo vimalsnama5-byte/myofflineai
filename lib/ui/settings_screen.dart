@@ -266,7 +266,8 @@ class _LogsScreen extends StatelessWidget {
       body: logs.isEmpty
           ? Center(child: Text(Strings.t('no_log')))
           : ListView.builder(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.fromLTRB(
+                  12, 12, 12, 12 + MediaQuery.viewPaddingOf(context).bottom),
               itemCount: logs.length,
               itemBuilder: (_, i) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),

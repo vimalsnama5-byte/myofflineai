@@ -859,16 +859,28 @@ class AssistantController extends ChangeNotifier {
 
   // ---- avatar --------------------------------------------------------------
 
-  Future<void> attachAvatar(ThermionViewer viewer, String glbPath) async {
+  /// Loads the selected avatar into a freshly created viewer (after the
+  /// models finish loading, so native work never overlaps).
+  Future<void> loadAvatarInto(ThermionViewer viewer) async {
+    await initDone.future;
+    avatar.onLog = (m) => log('Avatar: $m');
+    final path = await avatarGlbPath();
+    if (path == null) {
+      avatarError = Strings.t('no_avatar');
+      log('Avatar: none downloaded');
+      notifyListeners();
+      return;
+    }
     try {
-      await avatar.attach(viewer, glbPath);
+      log('Avatar: loading ${path.split(Platform.pathSeparator).last}');
+      await avatar.attach(viewer, path);
       avatarError = null;
-      log('Avatar attached');
+      log('Avatar: attached');
     } catch (e) {
       avatarError = e.toString();
       log('Avatar attach failed: $e');
-      notifyListeners();
     }
+    notifyListeners();
   }
 
   Future<String?> avatarGlbPath() async {

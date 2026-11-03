@@ -269,7 +269,9 @@ class _NotesPageState extends State<NotesPage> {
             ),
           ],
         ),
-        body: Padding(
+        body: SafeArea(
+          top: false,
+          child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
@@ -291,6 +293,7 @@ class _NotesPageState extends State<NotesPage> {
               ),
             ],
           ),
+        ),
         ),
       ),
     ));

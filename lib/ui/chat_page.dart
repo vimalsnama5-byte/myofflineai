@@ -13,6 +13,41 @@ import '../services/memory_service.dart';
 import '../services/strings.dart';
 import 'result_sheet.dart';
 
+final _cameraStart = vm.Vector3(0, 0, 1.9);
+final _sun = DirectLight.sun(
+  intensity: 90000,
+  direction: vm.Vector3(-0.3, -0.6, -0.8),
+  castShadows: false,
+);
+
+/// Minimal markdown for model replies: **bold** spans, "# " headings bold,
+/// "* " bullets shown as "• ". Everything else stays plain text.
+TextSpan _formatReply(String text) {
+  final spans = <InlineSpan>[];
+  final lines = text.split('\n');
+  for (var li = 0; li < lines.length; li++) {
+    var line = lines[li];
+    var heading = false;
+    final h = RegExp(r'^\s*#{1,6}\s+').firstMatch(line);
+    if (h != null) {
+      heading = true;
+      line = line.substring(h.end);
+    }
+    line = line.replaceFirstMapped(
+        RegExp(r'^(\s*)[*-]\s+'), (m) => '${m.group(1)}• ');
+    final parts = line.split('**');
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].isEmpty) continue;
+      final bold = heading || i.isOdd;
+      spans.add(TextSpan(
+          text: parts[i],
+          style: bold ? const TextStyle(fontWeight: FontWeight.w700) : null));
+    }
+    if (li < lines.length - 1) spans.add(const TextSpan(text: '\n'));
+  }
+  return TextSpan(children: spans);
+}
+
 class ChatPage extends StatefulWidget {
   final AssistantController controller;
   const ChatPage({super.key, required this.controller});
@@ -173,21 +208,18 @@ class _ChatPageState extends State<ChatPage> {
     return Stack(
       children: [
         ViewerWidget(
-          initialCameraPosition: vm.Vector3(0, 0, 1.9),
+          // Must be the same instances on every rebuild: ViewerWidget throws
+          // if directLight/initialCameraPosition "change", and DirectLight
+          // has no value equality (that error rendered as a grey box).
+          initialCameraPosition: _cameraStart,
           background: scheme.surfaceContainerHigh,
-          manipulatorType: ManipulatorType.ORBIT,
-          directLight: DirectLight.sun(
-            intensity: 80000,
-            direction: vm.Vector3(-0.4, -0.8, -0.6),
-            castShadows: false,
-          ),
+          manipulatorType: ManipulatorType.NONE,
+          directLight: _sun,
           initial: const Center(child: CircularProgressIndicator()),
           onViewerAvailable: (viewer) async {
             if (_avatarRequested) return;
             _avatarRequested = true;
-            await c.initDone.future;
-            final path = await c.avatarGlbPath();
-            if (path != null) await c.attachAvatar(viewer, path);
+            await c.loadAvatarInto(viewer);
           },
         ),
         if (c.avatarError != null)
@@ -285,8 +317,8 @@ class _ChatPageState extends State<ChatPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SelectableText(
-            text.isEmpty ? '…' : text,
+          SelectableText.rich(
+            _formatReply(text.isEmpty ? '…' : text),
             style: const TextStyle(fontSize: 15, height: 1.45),
           ),
           if (!streaming)

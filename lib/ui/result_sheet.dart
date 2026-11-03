@@ -94,7 +94,9 @@ class _ResultSheetState extends State<_ResultSheet> {
       initialChildSize: 0.7,
       maxChildSize: 0.95,
       builder: (context, scroll) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        // Keep the buttons above the system navigation bar.
+        padding: EdgeInsets.fromLTRB(
+            20, 0, 20, 16 + MediaQuery.viewPaddingOf(context).bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
