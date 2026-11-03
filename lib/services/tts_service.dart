@@ -46,7 +46,17 @@ class TtsService {
     }
     // Community Piper voices ship no tokens.txt — synthesize it from the
     // phoneme_id_map inside the model's .onnx.json (same mapping sherpa
-    // expects: one "<token> <id>" per line).
+    // expects: one "<token> <id>" per line). A file we generated in an
+    // earlier run is regenerated every load — older builds wrote
+    // multi-codepoint keys that make sherpa exit() the whole app, and
+    // those stale files persist on disk.
+    final genFlag = File(p.join(modelDir.path, '.generated_tokens'));
+    if (await genFlag.exists()) {
+      try {
+        await tokens?.delete();
+      } catch (_) {}
+      tokens = null;
+    }
     tokens ??= await _generateTokensFile(modelDir);
     if (tokens == null) {
       throw StateError('TTS tokens.txt missing and cannot be generated');
@@ -157,6 +167,9 @@ class TtsService {
       }
       final out = File('${modelDir.path}${Platform.pathSeparator}tokens.txt');
       await out.writeAsString(buf.toString());
+      // Mark as generated (vs. shipped) so the next load regenerates it.
+      await File('${modelDir.path}${Platform.pathSeparator}.generated_tokens')
+          .writeAsString('1');
       return out;
     } catch (_) {
       return null;

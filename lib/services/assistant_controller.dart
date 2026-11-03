@@ -104,7 +104,10 @@ class AssistantController extends ChangeNotifier {
 
   // ---- lifecycle -----------------------------------------------------------
 
-  Future<void> init() async {
+  /// [safeMode] skips the TTS load — used when the previous run crashed
+  /// during init, so the UI opens and the voice can be changed in
+  /// Settings instead of crash-looping on the same bad voice.
+  Future<void> init({bool safeMode = false}) async {
     try {
       await _m.init();
       _language =
@@ -121,7 +124,7 @@ class AssistantController extends ChangeNotifier {
         await openConversation(conversations.first.id);
       }
 
-      await _loadModels();
+      await _loadModels(skipTts: safeMode);
       try {
         await File('${docs.path}/.init_in_progress').delete();
         log('init() complete');
@@ -133,7 +136,7 @@ class AssistantController extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadModels() async {
+  Future<void> _loadModels({bool skipTts = false}) async {
     state = AssistantState.initializing;
     for (final kind in ModelManager.requiredKinds) {
       if (await ModelManager.instance.activeSpec(kind) == null) {
@@ -147,11 +150,15 @@ class AssistantController extends ChangeNotifier {
     notifyListeners();
     await _loadStt();
 
-    status = Strings.t('load_tts');
-    notifyListeners();
-    log('Loading TTS');
-    await tts.loadModel(await _installDirFor(ModelKind.tts));
-    log('TTS ready');
+    if (skipTts) {
+      log('Safe mode: TTS skipped — pick a voice in Settings');
+    } else {
+      status = Strings.t('load_tts');
+      notifyListeners();
+      log('Loading TTS');
+      await tts.loadModel(await _installDirFor(ModelKind.tts));
+      log('TTS ready');
+    }
 
     status = Strings.t('load_llm');
     notifyListeners();

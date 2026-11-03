@@ -15,13 +15,16 @@ class CrashScreen extends StatelessWidget {
   final File? logFile;
   const CrashScreen({super.key, required this.markerFile, this.logFile});
 
+  /// Opens the app on the Settings tab in safe mode — the TTS load is
+  /// skipped so the voice that killed the previous init can't crash it
+  /// again; the user can switch voice and trigger a reload from Settings.
   Future<void> _retry(BuildContext context) async {
     try {
       await markerFile.delete();
     } catch (_) {}
     if (!context.mounted) return;
-    Navigator.of(context)
-        .pushReplacement(MaterialPageRoute(builder: (_) => const AppShell()));
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+        builder: (_) => const AppShell(initialTab: 4, safeMode: true)));
   }
 
   @override

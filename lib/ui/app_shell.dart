@@ -14,7 +14,14 @@ import 'voice_page.dart';
 /// Root screen: bottom navigation across Chat / Notes / Docs / Voice /
 /// Settings. Owns the single [AssistantController].
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  /// Tab to open on start (0=Chat … 4=Settings).
+  final int initialTab;
+
+  /// Skips the TTS load in init() — used after a mid-init crash so the
+  /// voice model that killed the app isn't loaded again.
+  final bool safeMode;
+
+  const AppShell({super.key, this.initialTab = 0, this.safeMode = false});
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -22,7 +29,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   final _controller = AssistantController();
-  int _tab = 0;
+  late int _tab = widget.initialTab;
 
   /// (outline icon, filled icon, label key) per tab.
   static const _dests = [
@@ -36,7 +43,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    unawaited(_controller.init());
+    unawaited(_controller.init(safeMode: widget.safeMode));
   }
 
   @override
