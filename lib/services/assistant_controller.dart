@@ -156,9 +156,7 @@ class AssistantController extends ChangeNotifier {
     } else {
       status = Strings.t('load_tts');
       notifyListeners();
-      log('Loading TTS');
-      await tts.loadModel(await _installDirFor(ModelKind.tts));
-      log('TTS ready');
+      await _configureVoice(_language);
     }
 
     status = Strings.t('load_llm');
@@ -191,6 +189,7 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> _loadStt() async {
     log('Loading STT');
+    await _matchSttToLanguage(_language);
     stt.onSilenceTimeout = () {
       if (state == AssistantState.listening && !recordingNote) {
         unawaited(finishListening());
@@ -238,36 +237,97 @@ class AssistantController extends ChangeNotifier {
     recordingNote = false;
     await interrupt();
 
+    await _matchSttToLanguage(code);
     try {
       await stt.loadModel(await _installDirFor(ModelKind.stt),
           language: AppLanguages.byCode(code).whisper);
     } catch (e) {
       log('STT reload failed: $e');
     }
-    await _matchVoiceToLanguage(code);
+    await _configureVoice(code);
     _settings.refresh();
     notifyListeners();
   }
 
-  /// Picks an installed voice that speaks [code] when the selected one
-  /// doesn't; returns silently when no matching voice is downloaded (the
-  /// settings hint tells the user).
-  Future<void> _matchVoiceToLanguage(String code) async {
-    final sel = await ModelManager.instance.selectedSpec(ModelKind.tts);
-    if (sel?.lang == code) return;
-    for (final v in AppLanguages.voices(code)) {
-      if (await ModelManager.instance.isInstalled(v)) {
-        await ModelManager.instance.select(ModelKind.tts, v.id);
-        try {
-          await tts.loadModel(await _installDirFor(ModelKind.tts));
-          log('Voice -> ${v.name} (matches $code)');
-        } catch (e) {
-          log('TTS reload failed: $e');
+  /// Selects the best downloaded speech recogniser for [code]: the
+  /// AI4Bharat IndicConformer model for that Indian language, otherwise
+  /// Whisper (English-only for English, multilingual for the rest). An
+  /// IndicConformer model only understands its own language, so it is
+  /// swapped out when the language changes.
+  Future<void> _matchSttToLanguage(String code) async {
+    final mm = ModelManager.instance;
+    final sel = await mm.activeSpec(ModelKind.stt);
+    final prefs = [
+      'indic-$code',
+      if (code == 'en') 'whisper-tiny-en',
+      'whisper-tiny-multi',
+    ];
+    for (final id in prefs) {
+      final spec =
+          specsFor(ModelKind.stt).where((s) => s.id == id).firstOrNull;
+      if (spec == null || !await mm.isInstalled(spec)) continue;
+      if (spec.id != sel?.id) {
+        await mm.select(ModelKind.stt, spec.id);
+        log('Speech input -> ${spec.name} ($code)');
+      }
+      return;
+    }
+    // Nothing better downloaded — keep the current recogniser.
+  }
+
+  /// True when the phone has no voice for the current language (and no
+  /// downloaded voice matches) — Settings shows how to install one.
+  bool deviceVoiceMissing = false;
+
+  /// Picks the voice for [code]:
+  /// 1. a downloaded Piper voice for that language (unless the user
+  ///    prefers the phone's voice), else
+  /// 2. the phone's own text-to-speech voice, which covers every major
+  ///    Indian language.
+  /// A wrong-language voice is never used — it would read gibberish.
+  Future<void> _configureVoice(String code) async {
+    deviceVoiceMissing = false;
+    if (!_settings.preferDeviceVoice) {
+      final sel = await ModelManager.instance.activeSpec(ModelKind.tts);
+      ModelSpec? pick = sel?.lang == code ? sel : null;
+      if (pick == null) {
+        for (final v in AppLanguages.voices(code)) {
+          if (await ModelManager.instance.isInstalled(v)) {
+            pick = v;
+            break;
+          }
         }
-        return;
+      }
+      if (pick != null) {
+        try {
+          if (pick.id != sel?.id) {
+            await ModelManager.instance.select(ModelKind.tts, pick.id);
+          }
+          await tts.loadModel(await _installDirFor(ModelKind.tts));
+          log('Voice -> ${pick.name} (downloaded, $code)');
+          return;
+        } catch (e) {
+          log('Downloaded voice failed, using phone voice: $e');
+        }
       }
     }
-    log('No installed voice for $code');
+    try {
+      final ok = await tts.useDeviceVoice(code);
+      deviceVoiceMissing = !ok;
+      log(ok
+          ? 'Voice -> phone TTS (${TtsService.localeFor(code)})'
+          : 'No phone voice for $code — install it in system TTS settings');
+    } catch (e) {
+      deviceVoiceMissing = true;
+      log('Phone TTS unavailable: $e');
+    }
+  }
+
+  /// Re-picks the voice after the voice preference changes.
+  Future<void> refreshVoice() async {
+    await interrupt();
+    await _configureVoice(_language);
+    notifyListeners();
   }
 
   /// System prompt with the current IST date/time and the user's saved

@@ -23,8 +23,8 @@ const Map<String, String> kStringsEn = {
   'setup_intro':
       'Everything runs offline. Download one model for each part — this only needs internet once.',
   'brain': 'AI brain (GGUF, llama.cpp)',
-  'ears': 'Ears (Whisper STT)',
-  'voice': 'Voice (Piper TTS)',
+  'ears': 'Ears — speech input (IndicConformer / Whisper)',
+  'voice': "Voice (optional — your phone's voices are used otherwise)",
   'avatar': 'Avatar (3D model)',
   'import_glb': 'Import .glb',
   'custom_glb': 'Custom GLB',
@@ -171,6 +171,22 @@ const Map<String, String> kStringsEn = {
   'models': 'Models',
   'data': 'Data',
   'apply': 'Apply',
+  'phone_voice': "Use phone's voice",
+  'phone_voice_sub':
+      "Speak with your phone's built-in voices (Google) — supports Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi, Gujarati, Punjabi, Urdu and more",
+  'install_voices': 'Install Indian language voices',
+  'install_voices_sub':
+      'Opens Android text-to-speech settings → Install voice data, for offline voices',
+  'install_voices_missing':
+      'No voice for this language yet — tap to install it (Install voice data)',
+  'report': 'Report response',
+  'report_title': 'Report this response',
+  'report_sub':
+      'Tell the developer about harmful or wrong AI output. Your mail app opens so you can review the report first.',
+  'report_offensive': 'Offensive or harmful',
+  'report_wrong': 'Wrong or misleading',
+  'report_other': 'Something else',
+  'report_copied': 'No mail app found — report copied to clipboard',
   'avatar_style': 'Avatar style',
   'avatar_style_2d': '2D (Papagayo lip sync)',
   'avatar_style_3d': '3D model (download)',
