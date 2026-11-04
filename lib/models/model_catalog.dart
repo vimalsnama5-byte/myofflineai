@@ -82,7 +82,9 @@ const kLlmModels = <ModelSpec>[
     kind: ModelKind.llm,
     id: 'llama32-1b-q4km',
     name: 'Llama 3.2 1B Instruct',
-    description: 'Smarter replies, needs ~2 GB free RAM.',
+    description: 'Smarter replies, needs ~2 GB free RAM. Built with Llama — '
+        'Llama 3.2 is licensed under the Llama 3.2 Community License, '
+        'Copyright © Meta Platforms, Inc.',
     sizeBytes: 808000000,
     fileName: 'llama32-1b-instruct-q4km.gguf',
     files: [
@@ -453,20 +455,6 @@ const kAvatarModels = <ModelSpec>[
       ModelFileItem(
         'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb',
         'robot.glb',
-      ),
-    ],
-  ),
-  ModelSpec(
-    kind: ModelKind.avatar,
-    id: 'xbot',
-    name: 'Xbot (humanoid)',
-    description: 'Animated humanoid, no face — nods while speaking.',
-    sizeBytes: 7500000,
-    fileName: 'xbot.glb',
-    files: [
-      ModelFileItem(
-        'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb',
-        'xbot.glb',
       ),
     ],
   ),

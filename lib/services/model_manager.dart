@@ -101,8 +101,9 @@ class ModelManager {
     await select(ModelKind.avatar, kCustomAvatarSpec.id);
   }
 
-  /// Kinds the assistant can't run without (the avatar is optional).
-  static const requiredKinds = [ModelKind.llm, ModelKind.stt, ModelKind.tts];
+  /// Kinds the assistant can't run without. The avatar is optional, and
+  /// so is a downloaded voice: the phone's own voices are the fallback.
+  static const requiredKinds = [ModelKind.llm, ModelKind.stt];
 
   Future<bool> get allInstalled async {
     for (final kind in requiredKinds) {

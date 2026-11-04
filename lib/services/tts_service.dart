@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
@@ -27,11 +28,78 @@ class SpeechResult {
   });
 }
 
-/// Offline text-to-speech via sherpa-onnx VITS (Piper voice), played back
-/// through audioplayers from a generated WAV file.
+/// Which speech engine produces the audio.
+enum TtsEngine {
+  /// Downloaded sherpa-onnx Piper/VITS voice.
+  piper,
+
+  /// The phone's own text-to-speech (Google Speech Services on most
+  /// Android phones): voices for every major Indian language — Hindi,
+  /// Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi, Gujarati,
+  /// Punjabi, Urdu… — offline once the voice data is installed.
+  device,
+}
+
+/// Text-to-speech rendered to a WAV file and played through audioplayers.
+/// Both engines produce PCM samples, so avatar lip sync works the same
+/// way for downloaded voices and for the phone's built-in voices.
 class TtsService {
   sherpa.OfflineTts? _tts;
   final AudioPlayer _player = AudioPlayer();
+
+  TtsEngine engine = TtsEngine.piper;
+  FlutterTts? _device;
+  String? _deviceLocale;
+
+  /// BCP-47 locale used for the phone's voices, per app language.
+  static String localeFor(String code) => switch (code) {
+        'en' => 'en-IN',
+        'zh' => 'zh-CN',
+        'es' => 'es-ES',
+        'fr' => 'fr-FR',
+        'de' => 'de-DE',
+        'pt' => 'pt-BR',
+        'ru' => 'ru-RU',
+        'id' => 'id-ID',
+        'ar' => 'ar',
+        _ => '$code-IN', // Indian languages
+      };
+
+  /// Switches to the phone's voice for [languageCode]. Returns false when
+  /// the phone has no voice for it (the user can install one from the
+  /// system text-to-speech settings).
+  Future<bool> useDeviceVoice(String languageCode) async {
+    final t = _device ??= FlutterTts();
+    await t.awaitSynthCompletion(true);
+    final locale = localeFor(languageCode);
+    _deviceLocale = null;
+    var ok = await t.isLanguageAvailable(locale) == true;
+    if (!ok && locale.contains('-')) {
+      // Some engines only know the bare language ("ta").
+      final bare = locale.split('-').first;
+      if (await t.isLanguageAvailable(bare) == true) {
+        ok = true;
+        _deviceLocale = bare;
+      }
+    } else {
+      _deviceLocale = locale;
+    }
+    if (ok) {
+      await t.setLanguage(_deviceLocale!);
+      await t.setSpeechRate(0.5); // Android's normal pace
+      await t.setPitch(1.0);
+    }
+    engine = TtsEngine.device;
+    return ok;
+  }
+
+  /// Whether the phone reports a voice for [languageCode].
+  Future<bool> deviceHasVoice(String languageCode) async {
+    final t = _device ??= FlutterTts();
+    final locale = localeFor(languageCode);
+    return await t.isLanguageAvailable(locale) == true ||
+        await t.isLanguageAvailable(locale.split('-').first) == true;
+  }
 
   AudioPlayer get player => _player;
   Stream<void> get onComplete => _player.onPlayerComplete;
@@ -64,6 +132,7 @@ class TtsService {
       throw StateError('TTS tokens.txt missing and cannot be generated');
     }
     _tts?.free();
+    engine = TtsEngine.piper;
     _tts = sherpa.OfflineTts(
       sherpa.OfflineTtsConfig(
         model: sherpa.OfflineTtsModelConfig(
@@ -80,12 +149,14 @@ class TtsService {
     );
   }
 
-  bool get isLoaded => _tts != null;
+  bool get isLoaded =>
+      engine == TtsEngine.device ? _deviceLocale != null : _tts != null;
 
   /// Synthesizes [text] to a WAV file on disk. Returns null for empty text.
   /// [slot] picks the file name so the next sentence can be prepared while
   /// the current one is still playing.
   Future<SpeechResult?> synthesize(String text, {int slot = 0}) async {
+    if (engine == TtsEngine.device) return _synthesizeDevice(text, slot);
     final tts = _tts;
     final trimmed = text.trim();
     if (tts == null || trimmed.isEmpty) return null;
@@ -109,6 +180,75 @@ class TtsService {
             (audio.samples.length / audio.sampleRate * 1e6).round(),
       ),
     );
+  }
+
+  Future<SpeechResult?> _synthesizeDevice(String text, int slot) async {
+    final t = _device;
+    final trimmed = text.trim();
+    if (t == null || _deviceLocale == null || trimmed.isEmpty) return null;
+    final tmp = await getTemporaryDirectory();
+    final wavPath = p.join(tmp.path, 'packet_tts_dev_$slot.wav');
+    final file = File(wavPath);
+    if (await file.exists()) await file.delete();
+    // The plugin never completes the call when the engine reports an
+    // error, so bound it.
+    final done = await Future.any([
+      t.synthesizeToFile(trimmed, wavPath, true).then((r) => r == 1),
+      Future.delayed(const Duration(seconds: 25), () => false),
+    ]);
+    if (!done || !await file.exists()) return null;
+    final wav = _readWav(await file.readAsBytes());
+    if (wav == null) return null;
+    final (samples, rate) = wav;
+    return SpeechResult(
+      wavPath: wavPath,
+      text: trimmed,
+      samples: samples,
+      sampleRate: rate,
+      duration:
+          Duration(microseconds: (samples.length / rate * 1e6).round()),
+    );
+  }
+
+  /// Decodes a PCM WAV (8/16-bit, any channel count) to mono floats.
+  static (Float32List, int)? _readWav(Uint8List bytes) {
+    if (bytes.length < 44) return null;
+    final b = ByteData.sublistView(bytes);
+    String tag(int o) => String.fromCharCodes(bytes.sublist(o, o + 4));
+    if (tag(0) != 'RIFF' || tag(8) != 'WAVE') return null;
+    var rate = 0, channels = 1, bits = 16, format = 1;
+    var o = 12;
+    while (o + 8 <= bytes.length) {
+      final id = tag(o);
+      var size = b.getUint32(o + 4, Endian.little);
+      final body = o + 8;
+      if (id == 'fmt ') {
+        format = b.getUint16(body, Endian.little);
+        channels = max(1, b.getUint16(body + 2, Endian.little));
+        rate = b.getUint32(body + 4, Endian.little);
+        bits = b.getUint16(body + 14, Endian.little);
+      } else if (id == 'data') {
+        // Streamed files may leave the size unset.
+        if (size == 0 || body + size > bytes.length) {
+          size = bytes.length - body;
+        }
+        if (format != 1 || rate <= 0 || (bits != 16 && bits != 8)) {
+          return null;
+        }
+        final frameBytes = channels * bits ~/ 8;
+        final n = size ~/ frameBytes;
+        final out = Float32List(n);
+        for (var i = 0; i < n; i++) {
+          final at = body + i * frameBytes;
+          out[i] = bits == 16
+              ? b.getInt16(at, Endian.little) / 32768.0
+              : (bytes[at] - 128) / 128.0;
+        }
+        return n == 0 ? null : (out, rate);
+      }
+      o = body + size + (size & 1);
+    }
+    return null;
   }
 
   /// Per-[windowMs] RMS envelope of [samples], normalized 0..1.
@@ -184,6 +324,7 @@ class TtsService {
   }
 
   Future<void> dispose() async {
+    await _device?.stop();
     await _player.dispose();
   }
 }

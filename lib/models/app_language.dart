@@ -39,6 +39,8 @@ class AppLanguages {
     AppLanguage(code: 'kn', name: 'Kannada', nativeName: 'ಕನ್ನಡ'),
     AppLanguage(code: 'bn', name: 'Bengali', nativeName: 'বাংলা'),
     AppLanguage(code: 'mr', name: 'Marathi', nativeName: 'मराठी'),
+    AppLanguage(code: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી'),
+    AppLanguage(code: 'pa', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ'),
     AppLanguage(code: 'ur', name: 'Urdu', nativeName: 'اردو'),
     AppLanguage(code: 'ar', name: 'Arabic', nativeName: 'العربية'),
     AppLanguage(code: 'zh', name: 'Chinese (Mandarin)', nativeName: '中文'),

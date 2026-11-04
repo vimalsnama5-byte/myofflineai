@@ -1,3 +1,4 @@
+import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
 
 import '../models/app_language.dart';
@@ -253,6 +254,42 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: Text(Strings.t('voice_replies_sub')),
             value: c.voiceOutput,
             onChanged: c.setVoiceOutput,
+          ),
+          SwitchListTile(
+            title: Text(Strings.t('phone_voice')),
+            subtitle: Text(Strings.t('phone_voice_sub')),
+            value: s.preferDeviceVoice,
+            onChanged: (v) async {
+              await s.setPreferDeviceVoice(v);
+              await c.refreshVoice();
+            },
+          ),
+          ListTile(
+            leading: Icon(
+                c.deviceVoiceMissing
+                    ? Icons.warning_amber_rounded
+                    : Icons.record_voice_over_outlined,
+                color: c.deviceVoiceMissing
+                    ? Theme.of(context).colorScheme.error
+                    : null),
+            title: Text(Strings.t('install_voices')),
+            subtitle: Text(c.deviceVoiceMissing
+                ? Strings.t('install_voices_missing')
+                : Strings.t('install_voices_sub')),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () async {
+              // Android's text-to-speech settings: "Install voice data"
+              // lists Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali…
+              for (final action in [
+                'com.android.settings.TTS_SETTINGS',
+                'android.speech.tts.engine.INSTALL_TTS_DATA',
+              ]) {
+                try {
+                  await AndroidIntent(action: action).launch();
+                  break;
+                } catch (_) {}
+              }
+            },
           ),
           _header(Strings.t('models')),
           for (final kind in ModelKind.values)

@@ -1,0 +1,153 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Malayalam:wght@400;600&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Gujarati:wght@400;600&family=Noto+Sans+Gurmukhi:wght@400;600&family=Noto+Nastaliq+Urdu&display=block" rel="stylesheet">
+<style>
+:root{--ivory:#FDFBF2;--ink:#1B1C1A;--muted:#6B6F68;--sage:#7FA48A;--sageBg:#E7EFE6;--bar:#17171B;--green:#12936B}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,'Noto Sans Tamil','Noto Sans Devanagari','Noto Sans Telugu','Noto Sans Bengali','Noto Sans Malayalam','Noto Sans Kannada','Noto Sans Gujarati','Noto Sans Gurmukhi','Noto Nastaliq Urdu',sans-serif}
+.slide{width:1080px;height:1920px;position:relative;overflow:hidden;color:#fff}
+.g1{background:linear-gradient(160deg,#1FB384 0%,#0B5A52 100%)}
+.g2{background:linear-gradient(160deg,#16222E 0%,#0B5A52 100%)}
+.g3{background:linear-gradient(160deg,#F2A93B 0%,#D9622B 100%)}
+.g4{background:linear-gradient(160deg,#5B5BD6 0%,#2B2F8F 100%)}
+.g5{background:linear-gradient(160deg,#0F7A6C 0%,#123C55 100%)}
+.g6{background:linear-gradient(160deg,#E2557B 0%,#7A2C8F 100%)}
+.head{position:absolute;left:80px;right:80px;top:110px}
+.head h1{font-size:92px;line-height:1.02;font-weight:800;margin:0;letter-spacing:-2.5px}
+.head p{font-size:40px;line-height:1.3;margin:26px 0 0;opacity:.92;font-weight:500}
+.phone{position:absolute;left:110px;top:560px;width:860px;height:1560px;border-radius:96px;background:#0E0E10;padding:22px;box-shadow:0 40px 120px rgba(0,0,0,.35)}
+.screen{width:100%;height:100%;border-radius:76px;background:var(--ivory);overflow:hidden;position:relative;color:var(--ink)}
+.status{height:70px;display:flex;align-items:center;justify-content:space-between;padding:0 54px;font-size:26px;font-weight:600;color:#333}
+.appbar{height:96px;display:flex;align-items:center;gap:22px;padding:0 34px}
+.appbar .menu{width:68px;height:68px;border-radius:20px;background:#E9EAE2;display:flex;align-items:center;justify-content:center;font-size:34px}
+.appbar .title{font-size:36px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{background:var(--sageBg);color:#2F5A3E;border-radius:40px;padding:10px 22px;font-size:24px;font-weight:600}
+.avatar{height:470px;display:flex;justify-content:center;align-items:flex-end;position:relative}
+.avatar img{height:470px}
+.msgs{padding:18px 40px}
+.user{margin-left:auto;max-width:78%;background:var(--sageBg);border-radius:34px 34px 10px 34px;padding:22px 28px;font-size:30px;line-height:1.4;margin-bottom:24px;width:fit-content}
+.ai{font-size:30px;line-height:1.5;margin-bottom:24px;max-width:94%}
+.input{position:absolute;left:30px;right:30px;bottom:150px;height:96px;display:flex;gap:16px;align-items:center}
+.input .box{flex:1;height:96px;border-radius:48px;background:#ECECE4;display:flex;align-items:center;padding:0 34px;font-size:30px;color:#888}
+.input .send{width:96px;height:96px;border-radius:50%;background:#1F5E3E;color:#fff;display:flex;align-items:center;justify-content:center;font-size:42px}
+.nav{position:absolute;left:30px;right:30px;bottom:30px;height:104px;border-radius:52px;background:var(--bar);display:flex;justify-content:space-around;align-items:center;color:#fff;font-size:40px}
+.nav .on{width:84px;height:84px;border-radius:50%;background:#FBF7EC;color:#111;display:flex;align-items:center;justify-content:center}
+.badge{display:inline-flex;align-items:center;gap:12px;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.35);border-radius:40px;padding:12px 26px;font-size:30px;font-weight:600;margin:28px 14px 0 0}
+.card{background:#F3F1E6;border-radius:30px;padding:26px 30px;margin:0 34px 22px;display:flex;gap:22px;align-items:flex-start}
+.card .ic{font-size:40px;line-height:1}
+.card .t{font-size:30px;font-weight:700;margin-bottom:6px}
+.card .s{font-size:26px;color:var(--muted);line-height:1.4}
+.lang{display:flex;justify-content:space-between;align-items:center;padding:26px 44px;border-bottom:2px solid #ECEADF;font-size:34px}
+.lang .n{font-weight:600}
+.lang .e{color:var(--muted);font-size:26px}
+.lang.sel{background:var(--sageBg)}
+.tick{color:var(--green);font-size:36px;font-weight:800}
+.sect{font-size:26px;font-weight:700;color:var(--green);padding:26px 44px 10px;letter-spacing:1px}
+.wave{display:flex;gap:10px;align-items:center;justify-content:center;height:180px}
+.wave i{display:block;width:16px;border-radius:8px;background:var(--green)}
+.mic{width:220px;height:220px;border-radius:50%;background:#C0392B;color:#fff;font-size:96px;display:flex;align-items:center;justify-content:center;margin:20px auto;box-shadow:0 0 0 30px rgba(192,57,43,.15),0 0 0 60px rgba(192,57,43,.07)}
+.plane{position:absolute;right:54px;top:20px;font-size:28px}
+</style></head><body>
+
+<!-- 1. Talking avatar -->
+<div class="slide g1" id="s1">
+  <div class="head"><h1>Your AI friend<br>that talks back</h1><p>Lip-synced avatar · natural voice · real conversations</p></div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>📶 🔋</span></div>
+    <div class="appbar"><div class="menu">☰</div><div class="title">Plan my week</div><div class="chip">● Speaking</div></div>
+    <div class="avatar"><img src="av_o.png"></div>
+    <div class="msgs">
+      <div class="user">Help me plan my week — gym, office and my sister's birthday on Friday 🎂</div>
+      <div class="ai">Here's a balanced plan:<br>• <b>Mon/Wed/Fri</b> — gym at 7 AM before office<br>• <b>Thursday</b> — order the cake and gift<br>• <b>Friday</b> — leave office by 6 PM for the birthday 🎉</div>
+    </div>
+    <div class="input"><div class="box">Message Packet…</div><div class="send">↑</div></div>
+    <div class="nav"><span class="on">💬</span><span>📝</span><span>📄</span><span>🎙️</span><span>⚙️</span></div>
+  </div></div>
+</div>
+
+<!-- 2. Indian languages -->
+<div class="slide g3" id="s2">
+  <div class="head"><h1>Speaks your<br>language</h1><p>Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi, Gujarati, Punjabi, Urdu &amp; more</p></div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>📶 🔋</span></div>
+    <div class="appbar"><div class="menu">☰</div><div class="title">தமிழ் உரையாடல்</div><div class="chip">● பேசுகிறது</div></div>
+    <div class="avatar"><img src="av_ai.png"></div>
+    <div class="msgs">
+      <div class="user">நாளை சென்னையில் என்ன செய்யலாம்?</div>
+      <div class="ai">காலையில் மெரினா கடற்கரையில் நடைப்பயிற்சி, பிறகு கபாலீஸ்வரர் கோயில், மாலையில் பெசன்ட் நகரில் காபி ☕</div>
+      <div class="user">आज शाम के लिए एक आसान रेसिपी बताओ</div>
+      <div class="ai">पनीर भुर्जी — 15 मिनट में तैयार! प्याज़, टमाटर, हरी मिर्च और पनीर…</div>
+    </div>
+    <div class="nav"><span class="on">💬</span><span>📝</span><span>📄</span><span>🎙️</span><span>⚙️</span></div>
+  </div></div>
+</div>
+
+<!-- 3. Offline & private -->
+<div class="slide g2" id="s3">
+  <div class="head"><h1>100% offline.<br>100% private.</h1><p>Runs on your phone — no cloud, no account, no tracking</p>
+    <span class="badge">🔒 Data never leaves your phone</span><span class="badge">✈️ Works in airplane mode</span></div>
+  <div class="phone" style="top:700px"><div class="screen">
+    <div class="status"><span>9:41</span><span>✈️ 🔋</span></div>
+    <div class="appbar"><div class="menu">☰</div><div class="title">Settings</div></div>
+    <div class="sect">PRIVACY</div>
+    <div class="card"><div class="ic">🧠</div><div><div class="t">On-device AI brain</div><div class="s">Qwen 2.5 · Llama 3.2 · SmolLM2 run locally with llama.cpp</div></div></div>
+    <div class="card"><div class="ic">🎙️</div><div><div class="t">On-device speech</div><div class="s">AI4Bharat IndicConformer &amp; Whisper understand your voice offline</div></div></div>
+    <div class="card"><div class="ic">🔊</div><div><div class="t">Offline voices</div><div class="s">Natural voices for Indian languages, no internet needed</div></div></div>
+    <div class="card"><div class="ic">🗂️</div><div><div class="t">Your data stays local</div><div class="s">Chats, notes and documents are stored only on this device</div></div></div>
+    <div class="card"><div class="ic">🚫</div><div><div class="t">No ads · No sign-up</div><div class="s">Nothing to create, nothing to share</div></div></div>
+    <div class="nav"><span>💬</span><span>📝</span><span>📄</span><span>🎙️</span><span class="on">⚙️</span></div>
+  </div></div>
+</div>
+
+<!-- 4. Memory -->
+<div class="slide g4" id="s4">
+  <div class="head"><h1>Remembers<br>what matters</h1><p>Say “remember…” — ask about it anytime. Dates in Indian time.</p></div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>📶 🔋</span></div>
+    <div class="appbar"><div class="menu">☰</div><div class="title">Memory</div></div>
+    <div class="msgs">
+      <div class="user">Remember my bike service is on Friday at 10 AM</div>
+      <div class="ai">✅ Got it — saved to your memory.</div>
+      <div class="user">What did I save today?</div>
+      <div class="ai">Today you saved:<br>• Bike service — <b>Friday, 10:00 AM</b> (saved 9:12 AM IST)<br>• Pay electricity bill before the 15th (saved 8:40 AM IST)<br>• Amma's medicine refill (saved 7:55 AM IST)</div>
+    </div>
+    <div class="card" style="margin-top:10px"><div class="ic">🧠</div><div><div class="t">Bike service is on Friday at 10 AM</div><div class="s">Memory · 9:12 AM</div></div></div>
+    <div class="card"><div class="ic">🧠</div><div><div class="t">Pay electricity bill before the 15th</div><div class="s">Memory · 8:40 AM</div></div></div>
+    <div class="nav"><span>💬</span><span class="on">📝</span><span>📄</span><span>🎙️</span><span>⚙️</span></div>
+  </div></div>
+</div>
+
+<!-- 5. Documents -->
+<div class="slide g5" id="s5">
+  <div class="head"><h1>Ask your<br>documents</h1><p>Import PDF, Word &amp; text files — get answers, summaries &amp; comparisons</p></div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>📶 🔋</span></div>
+    <div class="appbar"><div class="menu">☰</div><div class="title">Documents</div></div>
+    <div class="card"><div class="ic">📕</div><div><div class="t">Insurance_Policy_2026.pdf</div><div class="s">48,210 characters · 3 Nov</div></div></div>
+    <div class="card"><div class="ic">📘</div><div><div class="t">Rental_Agreement.docx</div><div class="s">21,904 characters · 1 Nov</div></div></div>
+    <div class="msgs">
+      <div class="user">When does my insurance renew and what's the claim limit?</div>
+      <div class="ai">Your policy renews on <b>12 March 2027</b>. The claim limit is <b>₹5,00,000</b> per year, with a ₹10,000 deductible for hospital stays. <span style="color:#6B6F68">— Insurance_Policy_2026.pdf</span></div>
+    </div>
+    <div class="nav"><span>💬</span><span>📝</span><span class="on">📄</span><span>🎙️</span><span>⚙️</span></div>
+  </div></div>
+</div>
+
+<!-- 6. Voice notes -->
+<div class="slide g6" id="s6">
+  <div class="head"><h1>Voice notes<br>→ smart tasks</h1><p>Record a thought, get clean notes, to-dos and a daily summary</p></div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>📶 🔋</span></div>
+    <div class="appbar"><div class="menu">☰</div><div class="title">Voice note</div><div class="chip">● 0:42</div></div>
+    <div class="mic">🎙️</div>
+    <div class="wave">
+      <i style="height:40px"></i><i style="height:90px"></i><i style="height:140px"></i><i style="height:70px"></i><i style="height:160px"></i><i style="height:110px"></i><i style="height:60px"></i><i style="height:130px"></i><i style="height:90px"></i><i style="height:150px"></i><i style="height:50px"></i><i style="height:100px"></i><i style="height:70px"></i>
+    </div>
+    <div class="sect">TASKS FROM YOUR NOTE</div>
+    <div class="card"><div class="ic">☑️</div><div><div class="t">Call the plumber about the kitchen tap</div><div class="s">Today</div></div></div>
+    <div class="card"><div class="ic">☑️</div><div><div class="t">Send project report to Ravi</div><div class="s">Before 5 PM</div></div></div>
+    <div class="card"><div class="ic">☑️</div><div><div class="t">Book train tickets to Madurai</div><div class="s">This week</div></div></div>
+    <div class="nav"><span>💬</span><span>📝</span><span>📄</span><span class="on">🎙️</span><span>⚙️</span></div>
+  </div></div>
+</div>
+</body></html>

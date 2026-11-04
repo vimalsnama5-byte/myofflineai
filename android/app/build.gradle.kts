@@ -18,7 +18,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "dev.packetai.packet_ai"
+    namespace = "com.vimal.packetai"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -30,7 +30,7 @@ android {
     defaultConfig {
         // Permanent once published on Google Play — never change it after
         // the first upload.
-        applicationId = "dev.packetai.packet_ai"
+        applicationId = "com.vimal.packetai"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 26

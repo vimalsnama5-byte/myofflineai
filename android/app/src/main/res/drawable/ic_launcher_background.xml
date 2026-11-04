@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Packet AI launcher background: diagonal green gradient. -->
+<!-- Packet AI launcher background: emerald → deep teal diagonal gradient. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <gradient
         android:angle="315"
-        android:startColor="#0E7A3E"
-        android:endColor="#2BBF6A"
+        android:startColor="#1FB384"
+        android:endColor="#0B5A52"
         android:type="linear" />
 </shape>

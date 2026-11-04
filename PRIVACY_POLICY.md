@@ -31,6 +31,15 @@ The app asks for the microphone permission only so you can talk to the
 assistant and record voice notes. Speech recognition runs on your device. Audio
 is never sent to the developer or to any server.
 
+## Spoken replies
+
+Replies are spoken either by a voice model downloaded into the app or by
+your phone's own text-to-speech engine (for example Google Speech
+Services). The text of the reply is passed to that engine on your device
+to create the audio. Installed voices run offline. If your speech engine
+is set to use online voices, it may process the text under its own
+provider's privacy policy.
+
 ## Internet use
 
 The app uses the internet **only to download AI model files** (the language

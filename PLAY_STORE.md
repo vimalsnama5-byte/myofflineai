@@ -7,7 +7,13 @@ A step-by-step checklist. The code-side requirements are already done:
       [AI-generated content policy](https://support.google.com/googleplay/android-developer/answer/13985936).
 - [x] Release signing reads `android/key.properties`.
 - [x] Privacy policy: [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md).
-- [x] Store icon (512×512) and feature graphic (1024×500) in [`store/`](store/).
+- [x] Application ID set to `com.vimal.packetai`.
+- [x] New launcher icon (adaptive + Android 13 themed icon).
+- [x] Store icon (512×512), feature graphic (1024×500) and 6 phone
+      screenshots (1080×1920) in [`store/`](store/). The HTML/SVG sources
+      are in `store/src/` if you want to edit the text and re-render them.
+- [x] Removed the Xbot avatar (Mixamo licence). Added the "Built with Llama"
+      notice to the Llama 3.2 model.
 
 ---
 
@@ -20,12 +26,11 @@ A step-by-step checklist. The code-side requirements are already done:
    have to stay opted in for **14 days in a row** before you can apply for
    production. Start this as early as possible (see step 6).
 
-## 2. Choose the application ID (permanent!)
+## 2. Application ID (permanent!)
 
-The ID is currently `dev.packetai.packet_ai` in `android/app/build.gradle.kts`.
-**It can never change after the first upload.** If you'd prefer one based on
-your name, change both `namespace` and `applicationId` now, for example
-`com.vimal.packetai`, and move `MainActivity.kt` to the matching package folder.
+The ID is **`com.vimal.packetai`**. It can never change after the first
+upload. Because the ID changed, uninstall any older test build before
+installing the new one: Android treats it as a different app.
 
 ## 3. Create your upload key (one time, on your PC)
 
@@ -79,9 +84,10 @@ India), App, Free.
 - **Full description**: see the text at the end of this file.
 - **App icon**: `store/icon-512.png`
 - **Feature graphic**: `store/feature-graphic-1024x500.png`
-- **Phone screenshots**: 2 to 8 screenshots from your phone, for example chat
-  with the avatar, the Notes tab, the Docs tab, voice, and Settings.
-  Portrait 1080×1920 or similar works.
+- **Phone screenshots**: upload `store/phone-screenshot-1.png` … `-6.png`
+  in order. Talking avatar → Indian languages → offline & private →
+  memory → documents → voice notes. You can add 1–2 real captures from
+  your phone too (Play allows up to 8).
 - **Category**: Productivity. **Contact email**: your support email. It must
   match `AppInfo.supportEmail` in `lib/services/app_info.dart`, which receives
   the in-app reports.
@@ -133,6 +139,13 @@ Google's review takes from a few hours to about 7 days.
 
 ## 7. Things to double-check before production
 
+- **Voices on the test phones.** Replies in Indian languages use the phone's
+  own voices (Google Speech Services) unless a downloaded voice matches the
+  language. If a language has no voice, the app shows a warning in
+  Settings → **Install Indian language voices**, which opens Android's
+  *Install voice data* screen. Test on at least one phone where you
+  haven't installed extra voices.
+
 - **16 KB memory pages.** Since Nov 2025, Play requires native libraries to be
   16 KB-aligned. sherpa-onnx (speech) is already 16 KB-aligned, and Thermion
   (3D) says it supports 16 KB. llamadart and pdfrx download their native
@@ -144,9 +157,9 @@ Google's review takes from a few hours to about 7 days.
     license. Consider adding that to the model's description in setup.
   - Qwen 2.5, SmolLM2 and Whisper are permissive (Apache 2.0 / MIT).
   - Piper voices vary by voice. Check each voice's model card.
-  - The **Xbot** avatar comes from Mixamo, whose terms don't allow
-    redistributing the raw character. Consider removing it from
-    `kAvatarModels`. Maya (CC0) and the 2D avatar are free to use.
+  - Avatars: the 2D avatar is drawn by the app, and Maya is CC0. The Robot is
+    CC0 (three.js example), and the VRM girl is a pixiv sample under the VRM
+    sample licence. Xbot has been removed.
 - **Test the release build on a real phone.** Release builds shrink code with
   R8. If something works in debug but crashes in release, check `adb logcat`.
 
@@ -163,12 +176,14 @@ Ask questions, draft messages, summarise ideas and get help with everyday tasks 
 even in airplane mode, once the AI model is downloaded.
 
 ★ Talk to it — and it talks back
-Speak naturally with on-device speech recognition and hear replies in a natural
-voice. A friendly animated avatar lip-syncs as it speaks.
+Speak naturally — AI4Bharat IndicConformer understands Indian languages on your
+device — and hear replies in a natural voice. A friendly animated avatar
+lip-syncs as it speaks.
 
 ★ Made for India
-Works in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali,
-Urdu and more. Dates and reminders follow Indian Standard Time.
+Chat and speak in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi,
+Bengali, Gujarati, Punjabi and Urdu. Dates and reminders follow Indian
+Standard Time.
 
 ★ Remembers what matters
 Say "Remember my bike service is on Friday" and Packet AI keeps it in its local
