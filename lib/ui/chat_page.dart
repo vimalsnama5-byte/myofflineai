@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:android_intent_plus/android_intent.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:thermion_flutter/thermion_flutter.dart' hide Material;
 import 'package:vector_math/vector_math_64.dart' as vm;
 
+import '../services/app_info.dart';
 import '../services/app_settings.dart';
 import '../services/assistant_controller.dart';
 import '../services/ist_time.dart';
@@ -386,6 +388,8 @@ class _ChatPageState extends State<ChatPage> {
                   await c.saveNote(text);
                   _snack(Strings.t('saved'));
                 }),
+                _miniAction(Icons.flag_outlined, Strings.t('report'),
+                    () => _report(text)),
               ],
             ),
           if (streaming)
@@ -400,6 +404,65 @@ class _ChatPageState extends State<ChatPage> {
         ],
       ),
     );
+  }
+
+  /// Lets the user flag an AI response (Google Play AI-content policy).
+  /// Everything runs offline, so the report is sent as an email the user
+  /// reviews in their mail app before sending.
+  Future<void> _report(String text) async {
+    final reasons = [
+      Strings.t('report_offensive'),
+      Strings.t('report_wrong'),
+      Strings.t('report_other'),
+    ];
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(Strings.t('report_title'),
+                  style: Theme.of(context).textTheme.titleMedium),
+              subtitle: Text(Strings.t('report_sub')),
+            ),
+            for (final r in reasons)
+              ListTile(
+                leading: const Icon(Icons.flag_outlined),
+                title: Text(r),
+                onTap: () => Navigator.pop(context, r),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (reason == null || !mounted) return;
+    final clipped =
+        text.length > 1500 ? '${text.substring(0, 1500)}…' : text;
+    final body = 'Reason: $reason\n\nAI response:\n$clipped\n\n'
+        'Comments:\n';
+    final uri = Uri(
+      scheme: 'mailto',
+      path: AppInfo.supportEmail,
+      query: 'subject=${Uri.encodeComponent('${AppInfo.name} — reported response')}'
+          '&body=${Uri.encodeComponent(body)}',
+    );
+    try {
+      final intent = AndroidIntent(
+        action: 'android.intent.action.SENDTO',
+        data: uri.toString(),
+      );
+      if (await intent.canResolveActivity() != true) {
+        throw StateError('no mail app');
+      }
+      await intent.launch();
+    } catch (_) {
+      // No mail app — keep the report so the user can paste it anywhere.
+      await Clipboard.setData(
+          ClipboardData(text: 'To: ${AppInfo.supportEmail}\n$body'));
+      _snack(Strings.t('report_copied'));
+    }
   }
 
   Widget _miniAction(IconData icon, String tip, VoidCallback? onTap) =>
