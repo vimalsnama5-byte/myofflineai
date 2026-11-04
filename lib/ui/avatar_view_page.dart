@@ -9,6 +9,7 @@ import '../services/app_settings.dart';
 import '../services/assistant_controller.dart';
 import '../services/avatar_controller.dart';
 import '../services/strings.dart';
+import 'papagayo_avatar.dart';
 
 /// Framing editor for the chat-page avatar: a live preview of the
 /// selected model plus zoom / pan controls. Values persist in
@@ -59,7 +60,10 @@ class _AvatarViewPageState extends State<AvatarViewPage> {
           break;
         }
       }
-      _bounds = await AvatarController.measure(asset: asset, hasMouth: hasMouth);
+      _bounds = await AvatarController.measure(
+        asset: asset,
+        hasMouth: hasMouth,
+      );
       if (!mounted) return;
       setState(() {});
       await _apply();
@@ -117,35 +121,41 @@ class _AvatarViewPageState extends State<AvatarViewPage> {
                 border: Border.all(color: scheme.outlineVariant),
               ),
               clipBehavior: Clip.antiAlias,
-              child: _error != null
+              child: !s.avatar3d
+                  ? PapagayoAvatar(controller: widget.controller.avatar)
+                  : _error != null
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Text(
                           '${Strings.t('avatar_err')}\n$_error',
                           textAlign: TextAlign.center,
-                          style:
-                              TextStyle(color: scheme.onSurfaceVariant),
+                          style: TextStyle(color: scheme.onSurfaceVariant),
                         ),
                       ),
                     )
-                  : LayoutBuilder(builder: (context, box) {
-                      if (box.biggest != _previewSize) {
-                        _previewSize = box.biggest;
-                        Future.delayed(
-                            const Duration(milliseconds: 150), _apply);
-                      }
-                      return ViewerWidget(
-                      key: const Key('avatar_view_preview'),
-                      initialCameraPosition: _camStart,
-                      background: Colors.transparent,
-                      manipulatorType: ManipulatorType.NONE,
-                      directLight: _sun,
-                      initial: const Center(
-                          child: CircularProgressIndicator()),
-                      onViewerAvailable: _init,
-                    );
-                    }),
+                  : LayoutBuilder(
+                      builder: (context, box) {
+                        if (box.biggest != _previewSize) {
+                          _previewSize = box.biggest;
+                          Future.delayed(
+                            const Duration(milliseconds: 150),
+                            _apply,
+                          );
+                        }
+                        return ViewerWidget(
+                          key: const Key('avatar_view_preview'),
+                          initialCameraPosition: _camStart,
+                          background: Colors.transparent,
+                          manipulatorType: ManipulatorType.NONE,
+                          directLight: _sun,
+                          initial: const Center(
+                            child: CircularProgressIndicator(),
+                          ),
+                          onViewerAvailable: _init,
+                        );
+                      },
+                    ),
             ),
           ),
           Expanded(

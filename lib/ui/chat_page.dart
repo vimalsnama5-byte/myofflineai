@@ -12,6 +12,7 @@ import '../services/ist_time.dart';
 import '../services/knowledge_service.dart';
 import '../services/memory_service.dart';
 import '../services/strings.dart';
+import 'papagayo_avatar.dart';
 import 'result_sheet.dart';
 
 final _cameraStart = vm.Vector3(0, 0, 1.9);
@@ -228,8 +229,20 @@ class _ChatPageState extends State<ChatPage> {
 
   Size? _avatarSize;
 
+  String? _avatarStyleShown;
+
   Widget _avatarArea() {
     final scheme = Theme.of(context).colorScheme;
+    final style = AppSettings.instance.avatarStyle;
+    if (style != _avatarStyleShown) {
+      // Switching renderer: a new 3D viewer must load the model again.
+      _avatarStyleShown = style;
+      _avatarRequested = false;
+    }
+    if (!AppSettings.instance.avatar3d) {
+      // Drawn Papagayo avatar: always fits, no download needed.
+      return PapagayoAvatar(controller: c.avatar);
+    }
     return LayoutBuilder(builder: (context, box) {
       // The camera fit depends on the panel's aspect ratio: refit once the
       // viewer has picked up a new size (rotation, split screen, resize).

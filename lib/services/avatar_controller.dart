@@ -9,19 +9,27 @@ import 'package:vector_math/vector_math_64.dart' as vm;
 import 'app_settings.dart';
 import 'viseme_track.dart';
 
-/// Drives the GLB avatar inside a [ViewerWidget]: loads the model,
-/// discovers morph targets for lip sync + blinking, and plays an idle
-/// skeletal animation when the model ships one.
+/// Lip-sync state for the avatar panel plus the optional 3D (GLB/VRM)
+/// renderer.
+///
+/// Speech arrives as [startSpeaking] calls with the sentence text and its
+/// loudness envelope; a Papagayo-style [LipTimeline] is built from them and
+/// played against a wall clock that starts when the audio starts. The 2D
+/// avatar reads [mouthNow] every frame; the 3D avatar maps the same mouth
+/// shapes onto the model's blend shapes.
 class AvatarController {
   ThermionViewer? _viewer;
   ThermionAsset? _asset;
 
-  /// child entity -> (all morph names, index of mouth target, L/R blink idx)
+  /// child entity -> morph target indices for mouth / blink / smile.
   final Map<ThermionEntity, _MorphInfo> _morphEntities = {};
 
-  List<double> _envelope = const [];
-  List<VisemeSegment>? _track;
+  // ---- lip sync (shared by 2D and 3D) -------------------------------------
+  LipTimeline? _timeline;
   final _clock = Stopwatch();
+  int _pokeUntilMs = 0;
+  final _pokeClock = Stopwatch()..start();
+
   bool _applying = false;
   int _weightErrors = 0;
 
@@ -34,15 +42,30 @@ class AvatarController {
   bool _speaking = false;
 
   // Procedural head sway (idle head movement for animation-less models).
-  int _headBone = -1;
-  vm.Matrix4? _headRest;
-  vm.Vector3 _headPivot = vm.Vector3.zero();
-  List<ThermionEntity> _boneTargets = const [];
+  ThermionEntity? _headEntity;
+  vm.Matrix4? _headLocalRest;
 
   bool get hasAvatar => _asset != null;
 
+  /// True while a sentence is being lip-synced.
+  bool get isSpeaking => _speaking;
+
   /// Diagnostic sink (wired to the app's Debug logs).
   void Function(String message)? onLog;
+
+  /// Current Papagayo mouth shape and openness (0..1) — polled every
+  /// frame by the 2D avatar.
+  (MouthShape, double) mouthNow() {
+    final t = _timeline;
+    if (_speaking && t != null) {
+      final ms = _clock.elapsedMilliseconds;
+      if (ms < t.durationMs) return t.at(ms);
+    }
+    if (_pokeClock.elapsedMilliseconds < _pokeUntilMs) {
+      return (MouthShape.ai, 0.25);
+    }
+    return (MouthShape.rest, 0);
+  }
 
   Future<void> attach(ThermionViewer viewer, String glbPath) async {
     _viewer = viewer;
@@ -69,16 +92,17 @@ class AvatarController {
       onLog?.call('animation failed: $e');
     }
     onLog?.call('idle=$_idleAnim talk=$_talkAnim');
-    await _findHeadBone();
-    if (_idleAnim == null) {
-      await _relaxArms();
-      _startHeadSway();
-    }
+    // Measure before posing so the bounds are the clean bind pose.
     try {
       _bounds = await measure(asset: _asset!, hasMouth: _hasMouth);
       onLog?.call('bounds: ${_bounds!.describe()}');
     } catch (e) {
       onLog?.call('bounds failed: $e');
+    }
+    if (_idleAnim == null) {
+      await _findHeadBone();
+      await _relaxArms();
+      _startHeadSway();
     }
     try {
       await _frameCamera();
@@ -88,22 +112,26 @@ class AvatarController {
     _startBlinkLoop();
   }
 
-  /// Locates the head bone, captures its rest world transform and the
-  /// renderable entities that skinning writes go to (reused by the arm
-  /// relax pass and the idle sway).
+  // ---- procedural pose ------------------------------------------------------
+  //
+  // Bones are posed by changing the *joint node* transforms and asking
+  // Filament's animator to recompute skinning. (Earlier builds wrote
+  // world transforms straight into the skinning-matrix slots via
+  // setBoneTransform: that skipped the inverse bind matrix, displacing
+  // every vertex on the head, and left child bones — hair, jaw, eyes —
+  // behind, which is what stretched VRM hair into long spikes.)
+
+  Future<void> _updateSkinning() async {
+    final asset = _asset;
+    final app = FilamentApp.instance;
+    if (asset == null || app == null) return;
+    await app.animationManager.updateBoneMatrices(asset);
+  }
+
   Future<void> _findHeadBone() async {
     final asset = _asset;
     if (asset == null) return;
     try {
-      // Only skinned renderables accept bone writes — writing to every
-      // child entity threw for each node and flooded the render thread,
-      // starving the lip-sync updates.
-      final app = FilamentApp.instance;
-      final targets = <ThermionEntity>[];
-      for (final e in [asset.entity, ...await asset.getChildEntities()]) {
-        if (app == null || await app.isRenderable(e)) targets.add(e);
-      }
-      _boneTargets = targets;
       final names =
           (await asset.getBoneNames()).map((n) => n.toLowerCase()).toList();
       if (names.isEmpty) return;
@@ -119,9 +147,8 @@ class AvatarController {
       if (i < 0) return;
       final bones = await asset.getBones();
       if (i >= bones.length) return;
-      _headBone = i;
-      _headRest = await asset.getWorldTransform(entity: bones[i]);
-      _headPivot = _headRest!.getTranslation();
+      _headEntity = bones[i];
+      _headLocalRest = await asset.getLocalTransform(entity: bones[i]);
       onLog?.call('head bone: ${names[i]}');
     } catch (e) {
       onLog?.call('head bone failed: $e');
@@ -129,46 +156,52 @@ class AvatarController {
   }
 
   /// Slow sine-driven head tilt/yaw so the avatar isn't statue-still.
-  /// Writes the head bone's skinning matrix ~25×/s; skipped entirely
-  /// for models with their own skeletal animation.
+  /// Rotates the head joint in its own local frame (children follow);
+  /// skipped for models with their own skeletal animation.
   void _startHeadSway() {
-    if (_headBone < 0 || _headRest == null || _asset == null) return;
+    final head = _headEntity;
+    final rest = _headLocalRest;
+    if (head == null || rest == null || _asset == null) return;
     var t = 0.0;
+    var busy = false;
+    var failures = 0;
     _swayTimer?.cancel();
-    _swayTimer = Timer.periodic(const Duration(milliseconds: 40), (_) async {
+    _swayTimer = Timer.periodic(const Duration(milliseconds: 50), (_) async {
       final asset = _asset;
-      final rest = _headRest;
-      if (asset == null || rest == null) return;
-      t += 0.04;
+      if (asset == null || busy) return;
+      t += 0.05;
       final q = vm.Quaternion.euler(
-        0.030 * sin(t * 1.1),
-        0.055 * sin(t * 0.7 + 1.3),
-        0.040 * sin(t * 0.9 + 0.5),
+        0.045 * sin(t * 0.7 + 1.3), // yaw
+        0.030 * sin(t * 1.1), // pitch (nod)
+        0.035 * sin(t * 0.9 + 0.5), // roll (tilt)
       );
-      final delta = vm.Matrix4.identity()
-        ..multiply(vm.Matrix4.translationValues(
-            _headPivot.x, _headPivot.y, _headPivot.z))
+      final local = rest.clone()
         ..multiply(vm.Matrix4.compose(
-            vm.Vector3.zero(), q, vm.Vector3.all(1.0)))
-        ..multiply(vm.Matrix4.translationValues(
-            -_headPivot.x, -_headPivot.y, -_headPivot.z));
-      final posed = delta * rest;
-      for (final target in _boneTargets) {
-        try {
-          await asset.setBoneTransform(_headBone, posed, entity: target);
-        } catch (_) {}
+            vm.Vector3.zero(), q, vm.Vector3.all(1.0)));
+      busy = true;
+      try {
+        await asset.setTransform(local, entity: head);
+        await _updateSkinning();
+      } catch (e) {
+        if (++failures >= 3) {
+          onLog?.call('head sway disabled: $e');
+          _swayTimer?.cancel();
+        }
+      } finally {
+        busy = false;
       }
     });
   }
 
-  /// Drops T-posed arms to the model's sides: finds each arm's bone
-  /// chain by name, measures the arm direction in world space and
-  /// rigidly rotates the chain about the shoulder pivot toward a
-  /// mostly-down target. Skipped when a skeletal idle animation plays
-  /// (it would overwrite the pose every frame).
+  /// Drops T-posed arms to the model's sides: finds each upper-arm joint,
+  /// measures the arm direction in world space and rotates that joint
+  /// toward a mostly-down target. Children (forearm, hand, fingers)
+  /// follow through the hierarchy. Skipped when a skeletal idle animation
+  /// plays (it would overwrite the pose every frame).
   Future<void> _relaxArms() async {
     final asset = _asset;
-    if (asset == null) return;
+    final app = FilamentApp.instance;
+    if (asset == null || app == null) return;
     try {
       final names =
           (await asset.getBoneNames()).map((n) => n.toLowerCase()).toList();
@@ -177,10 +210,6 @@ class AvatarController {
         onLog?.call('arms: no usable bone list');
         return;
       }
-      const parts = [
-        'arm', 'hand', 'wrist', 'elbow', 'thumb', 'index',
-        'middle', 'ring', 'pinky', 'little', 'finger'
-      ];
       bool onSide(String n, bool left) => left
           ? n.contains('left') ||
               n.contains('_l_') ||
@@ -190,61 +219,57 @@ class AvatarController {
               n.contains('_r_') ||
               n.endsWith('_r') ||
               n.endsWith('.r');
-      bool isArm(String n) =>
-          parts.any(n.contains) &&
-          !n.contains('clavicle') &&
-          !n.contains('shoulder');
       bool isUpper(String n) =>
-          (n.contains('upperarm') || n.contains('upper_arm')) ||
-          (n.contains('arm') &&
-              !n.contains('fore') &&
-              !n.contains('lower') &&
-              !n.contains('hand') &&
-              !n.contains('wrist'));
+          !n.contains('shoulder') &&
+          !n.contains('clavicle') &&
+          !n.contains('twist') &&
+          !n.contains('roll') &&
+          (n.contains('upperarm') ||
+              n.contains('upper_arm') ||
+              (n.contains('arm') &&
+                  !n.contains('fore') &&
+                  !n.contains('lower')));
+      bool isHand(String n) =>
+          n.contains('hand') &&
+          !['index', 'middle', 'ring', 'pinky', 'little', 'thumb', 'finger']
+              .any(n.contains);
 
       var done = 0;
       for (final left in [true, false]) {
-        final chain = <int>[
-          for (var i = 0; i < names.length; i++)
-            if (isArm(names[i]) && onSide(names[i], left)) i,
-        ];
-        final root = chain.indexWhere((i) => isUpper(names[i]));
-        final hand =
-            chain.indexWhere((i) => names[i].contains('hand'));
-        if (root < 0 || hand < 0) continue;
-        final pivot =
-            (await asset.getWorldTransform(entity: bones[chain[root]]))
-                .getTranslation();
+        final upper = names.indexWhere((n) => isUpper(n) && onSide(n, left));
+        final hand = names.indexWhere((n) => isHand(n) && onSide(n, left));
+        if (upper < 0 || hand < 0) continue;
+        final uWorld = await asset.getWorldTransform(entity: bones[upper]);
+        final pivot = uWorld.getTranslation();
         final handPos =
-            (await asset.getWorldTransform(entity: bones[chain[hand]]))
-                .getTranslation();
+            (await asset.getWorldTransform(entity: bones[hand])).getTranslation();
         final dir = handPos - pivot;
         if (dir.length < 1e-4) continue;
         dir.normalize();
         if (dir.y < -0.5) continue; // arms already relaxed
         // Target: mostly straight down, slightly out to the same side.
-        final target = vm.Vector3(dir.x * 0.35, -1, dir.z).normalized();
-        final axis = dir.cross(target)..normalize();
+        final target = vm.Vector3(dir.x * 0.3, -1, dir.z).normalized();
+        final axis = dir.cross(target);
+        if (axis.length < 1e-5) continue;
+        axis.normalize();
         final angle =
-            acos(dir.dot(target).clamp(-1.0, 1.0)).clamp(0.0, 1.4);
-        final delta = vm.Matrix4.identity()
-          ..multiply(
-              vm.Matrix4.translationValues(pivot.x, pivot.y, pivot.z))
+            acos(dir.dot(target).clamp(-1.0, 1.0)).clamp(0.0, 1.45);
+        final rot = vm.Matrix4.identity()
+          ..multiply(vm.Matrix4.translationValues(pivot.x, pivot.y, pivot.z))
           ..multiply(vm.Matrix4.compose(vm.Vector3.zero(),
               vm.Quaternion.axisAngle(axis, angle), vm.Vector3.all(1.0)))
-          ..multiply(vm.Matrix4.translationValues(
-              -pivot.x, -pivot.y, -pivot.z));
-        for (final i in chain) {
-          final world = await asset.getWorldTransform(entity: bones[i]);
-          final posed = delta * world;
-          for (final t in _boneTargets) {
-            try {
-              await asset.setBoneTransform(i, posed, entity: t);
-            } catch (_) {}
-          }
-        }
+          ..multiply(
+              vm.Matrix4.translationValues(-pivot.x, -pivot.y, -pivot.z));
+        final newWorld = rot * uWorld;
+        final parent = await app.getParent(bones[upper]);
+        final parentWorld = parent == null
+            ? vm.Matrix4.identity()
+            : await asset.getWorldTransform(entity: parent);
+        final newLocal = vm.Matrix4.inverted(parentWorld) * newWorld;
+        await asset.setTransform(newLocal, entity: bones[upper]);
         done++;
       }
+      if (done > 0) await _updateSkinning();
       onLog?.call('arms relaxed: $done');
     } catch (e) {
       onLog?.call('arms failed: $e');
@@ -551,7 +576,8 @@ class AvatarController {
     }
   }
 
-  bool get _hasMouth => _morphEntities.values.any((i) => i.mouth >= 0);
+  bool get _hasMouth =>
+      _morphEntities.values.any((i) => i.mouth >= 0 || i.hasVisemes);
 
   void _startBlinkLoop() {
     _blinkTimer?.cancel();
@@ -574,18 +600,19 @@ class AvatarController {
     if (!_speaking) await _applyWeights();
   }
 
-  /// (jaw, viseme) weight factors per mouth shape. With a dedicated
-  /// viseme the jaw only assists; without one the jaw alone carries the
-  /// shape so the mouth still visibly opens.
-  static const _shapeWeights = <MouthShape, (double, double, double)>{
-    // shape: (jaw with viseme, viseme, jaw without viseme)
-    MouthShape.a: (0.70, 0.90, 1.00),
-    MouthShape.e: (0.40, 0.85, 0.65),
-    MouthShape.i: (0.28, 0.85, 0.50),
-    MouthShape.o: (0.50, 1.00, 0.80),
-    MouthShape.u: (0.25, 1.00, 0.55),
-    MouthShape.closed: (0.00, 0.70, 0.04),
-    MouthShape.rest: (0.12, 0.00, 0.12),
+  /// Papagayo mouth → (viseme slot, jaw with viseme, viseme weight,
+  /// jaw without viseme). Slots: 0 A, 1 E, 2 I, 3 O, 4 U, 5 closed.
+  static const _shapeWeights = <MouthShape, (int, double, double, double)>{
+    MouthShape.ai: (0, 0.70, 0.90, 1.00),
+    MouthShape.e: (1, 0.40, 0.85, 0.65),
+    MouthShape.o: (3, 0.50, 1.00, 0.80),
+    MouthShape.u: (4, 0.25, 1.00, 0.55),
+    MouthShape.wq: (4, 0.12, 1.00, 0.40),
+    MouthShape.l: (0, 0.45, 0.55, 0.60),
+    MouthShape.etc: (2, 0.30, 0.60, 0.40),
+    MouthShape.fv: (2, 0.08, 0.45, 0.12),
+    MouthShape.mbp: (5, 0.00, 0.70, 0.02),
+    MouthShape.rest: (-1, 0.10, 0.00, 0.10),
   };
 
   /// Writes the full weight array (eyes + mouth) — morph APIs replace all
@@ -603,25 +630,14 @@ class AvatarController {
         if (info.blinkL >= 0) w[info.blinkL] = 1;
         if (info.blinkR >= 0) w[info.blinkR] = 1;
       }
-      // The spoken text picks the viseme (Papagayo-style); the audio
-      // envelope decides how wide it opens.
       final m = _mouth;
-      if (m > 0.001) {
-        final slot = switch (_shape) {
-          MouthShape.a => 0,
-          MouthShape.e => 1,
-          MouthShape.i => 2,
-          MouthShape.o => 3,
-          MouthShape.u => 4,
-          MouthShape.closed => 5,
-          MouthShape.rest => -1,
-        };
-        final (jawWith, vis, jawAlone) = _shapeWeights[_shape]!;
+      if (m > 0.001 || _shape == MouthShape.mbp) {
+        final (slot, jawWith, vis, jawAlone) = _shapeWeights[_shape]!;
         final shapes = slot >= 0 ? info.visemes[slot] : const <int>[];
         if (shapes.isNotEmpty) {
           for (final i in shapes) {
             // Closed lips press regardless of loudness.
-            w[i] = _shape == MouthShape.closed ? vis : vis * m;
+            w[i] = _shape == MouthShape.mbp ? vis : vis * m;
           }
           if (info.mouth >= 0) {
             // A VRM "A" shape used as jaw would fight the vowel shape.
@@ -634,27 +650,27 @@ class AvatarController {
       try {
         await asset.setMorphTargetWeights(entry.key, w);
       } catch (e) {
-        // Was silently killing the lip timer; log the first few.
         if (_weightErrors++ < 3) onLog?.call('morph weights failed: $e');
       }
     }
   }
 
-  /// Start lip-syncing to a playback envelope (values 0..1 per ~50 ms tick).
-  /// Call it the moment audio playback actually starts: the mouth follows
-  /// a wall clock from here, so it stays in step with the voice even when
-  /// timer ticks are late. [text] is the sentence being spoken — used to
-  /// build a Papagayo-style viseme track so mouth shapes match the words.
-  /// Models without mouth shapes play a talking gesture instead.
-  void startSpeaking(List<double> envelope, {String text = ''}) {
-    final asset = _asset;
-    if (asset == null) return;
+  /// Start lip-syncing one sentence. Call it the moment audio playback
+  /// actually starts — the mouth follows a wall clock from here. [envelope]
+  /// is the audio loudness (0..1) per [frameMs]; [text] is the sentence,
+  /// turned into Papagayo mouth shapes laid over the voiced audio.
+  void startSpeaking(List<double> envelope,
+      {String text = '', int frameMs = 20}) {
+    _timeline = buildLipTimeline(text, envelope, frameMs: frameMs);
     _speaking = true;
-    _track = text.trim().isEmpty ? null : buildVisemeTrack(text);
-    onLog?.call('speak: env=${envelope.length} vis=${_track?.length ?? 0} '
-        'mouth=$_hasMouth');
-    _envelope = envelope;
+    _clock
+      ..reset()
+      ..start();
+    onLog?.call('speak: frames=${envelope.length} '
+        'shapes=${_timeline!.shapes.toSet().length} 3d=${_asset != null}');
+    final asset = _asset;
     _lipTimer?.cancel();
+    if (asset == null) return; // 2D avatar polls mouthNow()
     if (!_hasMouth) {
       // Keep one continuous gesture across sentences; the controller calls
       // stopSpeaking() when the whole reply has been spoken.
@@ -665,20 +681,16 @@ class AvatarController {
       }
       return;
     }
-    _clock
-      ..reset()
-      ..start();
     _lipTimer =
-        Timer.periodic(const Duration(milliseconds: 40), (_) => _lipTick());
+        Timer.periodic(const Duration(milliseconds: 33), (_) => _lipTick());
   }
 
   Future<void> _lipTick() async {
     // Skip ticks while the previous write is still on the render thread —
     // queuing them made the mouth lag further and further behind.
     if (_applying) return;
-    final env = _envelope;
-    final idx = _clock.elapsedMilliseconds ~/ 50;
-    if (idx >= env.length) {
+    final t = _timeline;
+    if (t == null || _clock.elapsedMilliseconds >= t.durationMs) {
       _lipTimer?.cancel();
       _lipTimer = null;
       _speaking = false;
@@ -687,25 +699,9 @@ class AvatarController {
       await _applyWeights();
       return;
     }
-    // Normalised RMS sits well below 1 for most speech: lift it so normal
-    // talking opens the mouth clearly, then smooth (fast open, slower
-    // close) so it doesn't flicker.
-    final target = (pow(env[idx], 0.5) * 1.35).clamp(0.0, 1.0).toDouble();
-    final k = target > _mouth ? 0.75 : 0.45;
-    _mouth += (target - _mouth) * k;
-    final track = _track;
-    if (track != null && track.isNotEmpty) {
-      _shape = track.shapeAt((idx + 0.5) / env.length);
-    } else if (idx % 3 == 0) {
-      // No text track — fall back to cycling vowel shapes.
-      _shape = switch (_rng.nextInt(6)) {
-        0 => MouthShape.o,
-        1 => MouthShape.e,
-        2 => MouthShape.i,
-        3 => MouthShape.u,
-        _ => MouthShape.a,
-      };
-    }
+    final (shape, open) = t.at(_clock.elapsedMilliseconds);
+    _shape = shape;
+    _mouth = open;
     _applying = true;
     try {
       await _applyWeights();
@@ -721,9 +717,9 @@ class AvatarController {
     _lipTimer?.cancel();
     _lipTimer = null;
     _clock.stop();
+    _timeline = null;
     _mouth = 0;
     _shape = MouthShape.rest;
-    _track = null;
     await _applyWeights();
     final asset = _asset;
     if (!_talkPlaying || asset == null || _talkAnim == null) return;
@@ -737,11 +733,13 @@ class AvatarController {
     }
   }
 
-  /// Small "listening" cue — nod via a subtle smile weight bump.
+  /// Small "listening" cue — a brief mouth twitch.
   Future<void> poke() async {
     if (_speaking) return;
+    _pokeUntilMs = _pokeClock.elapsedMilliseconds + 180;
+    if (_asset == null) return;
     _mouth = 0.2;
-    _shape = MouthShape.a;
+    _shape = MouthShape.ai;
     await _applyWeights();
     await Future.delayed(const Duration(milliseconds: 180));
     if (!_speaking) {
@@ -757,12 +755,11 @@ class AvatarController {
     _blinkTimer?.cancel();
     _swayTimer?.cancel();
     _lipTimer = null;
-    _speaking = false;
     _talkPlaying = false;
     _idleAnim = null;
     _talkAnim = null;
-    _headBone = -1;
-    _headRest = null;
+    _headEntity = null;
+    _headLocalRest = null;
     _bounds = null;
     _asset = null;
     _viewer = null;
@@ -791,6 +788,8 @@ class _MorphInfo {
 
   /// Indices per shape in [A, E, I, O, U, closed] order (empty = absent).
   final List<List<int>> visemes;
+
+  bool get hasVisemes => visemes.any((v) => v.isNotEmpty);
   const _MorphInfo({
     required this.count,
     required this.mouth,

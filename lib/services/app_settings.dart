@@ -9,6 +9,10 @@ class AppSettings extends ChangeNotifier {
 
   ThemeMode themeMode = ThemeMode.system;
   bool showAvatar = false;
+
+  /// '2d' = drawn Papagayo avatar (default), '3d' = downloaded GLB/VRM.
+  String avatarStyle = '2d';
+  bool get avatar3d => avatarStyle == '3d';
   bool useKnowledge = true;
 
   /// Avatar panel framing: zoom factor (1 = default) and focus pan
@@ -30,6 +34,7 @@ class AppSettings extends ChangeNotifier {
       _ => ThemeMode.system,
     };
     showAvatar = (await _m.getPref('showAvatar')) == '1';
+    avatarStyle = (await _m.getPref('avatarStyle')) == '3d' ? '3d' : '2d';
     useKnowledge = (await _m.getPref('useKnowledge')) != '0';
     avatarZoom =
         double.tryParse(await _m.getPref('avatarZoom') ?? '') ?? 1.0;
@@ -48,6 +53,12 @@ class AppSettings extends ChangeNotifier {
   Future<void> setShowAvatar(bool v) async {
     showAvatar = v;
     await _m.setPref('showAvatar', v ? '1' : '0');
+    notifyListeners();
+  }
+
+  Future<void> setAvatarStyle(String v) async {
+    avatarStyle = v;
+    await _m.setPref('avatarStyle', v);
     notifyListeners();
   }
 

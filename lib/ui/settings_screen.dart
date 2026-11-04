@@ -157,6 +157,27 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.face_retouching_natural),
+            title: Text(Strings.t('avatar_style')),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(
+                      value: '2d', label: Text(Strings.t('avatar_style_2d'))),
+                  ButtonSegment(
+                      value: '3d', label: Text(Strings.t('avatar_style_3d'))),
+                ],
+                selected: {s.avatarStyle},
+                onSelectionChanged: (v) {
+                  // The chat panel swaps renderers; drop the old 3D viewer.
+                  c.avatar.detach();
+                  s.setAvatarStyle(v.first);
+                },
+              ),
+            ),
+          ),
+          ListTile(
             leading: const Icon(Icons.center_focus_strong),
             title: Text(Strings.t('avatar_view')),
             subtitle: Text(Strings.t('avatar_view_sub')),

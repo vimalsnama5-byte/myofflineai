@@ -645,11 +645,13 @@ class AssistantController extends ChangeNotifier {
           status = Strings.t('speaking');
           notifyListeners();
         }
-        final envelope =
-            tts.amplitudeEnvelope(current.samples, current.sampleRate);
+        final envelope = tts.amplitudeEnvelope(
+            current.samples, current.sampleRate,
+            windowMs: 20);
         final spoken = current.text;
         final playing = tts.playAndWait(current,
-            onStarted: () => avatar.startSpeaking(envelope, text: spoken));
+            onStarted: () =>
+                avatar.startSpeaking(envelope, text: spoken, frameMs: 20));
         SpeechResult? next;
         if (_speechQueue.isNotEmpty) next = await _synth(_speechQueue.removeAt(0));
         await playing;

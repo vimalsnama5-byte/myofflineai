@@ -147,6 +147,9 @@ const Map<String, String> kStringsHi = {
   'show_avatar': 'चैट में 3D अवतार',
   'show_avatar_sub': 'लिप-सिंक के साथ बोलने वाला अवतार',
   'avatar_reopen': 'अवतार बदला — फिर से लोड करने के लिए टॉगल करें',
+  'avatar_style': 'अवतार शैली',
+  'avatar_style_2d': '2D (Papagayo लिप सिंक)',
+  'avatar_style_3d': '3D मॉडल (डाउनलोड)',
   'no_avatar':
       'कोई अवतार डाउनलोड नहीं है।\nसेटिंग्स → मॉडल सेटअप → एक डाउनलोड करें (Maya में सबसे अच्छा लिप-सिंक है)।',
   'assistant': 'सहायक',
