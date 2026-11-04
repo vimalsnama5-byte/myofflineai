@@ -140,7 +140,7 @@ const Map<String, String> kStringsZh = {
   'show_avatar': '聊天中显示 3D 虚拟形象',
   'show_avatar_sub': '带口型同步的说话形象',
   'avatar_reopen': '形象已更改——切换开关以重新加载',
-  'no_avatar': '尚未下载虚拟形象。\n设置 → 模型设置 → 下载一个（VRM girl 口型同步最佳）。',
+  'no_avatar': '尚未下载虚拟形象。\n设置 → 模型设置 → 下载一个（Maya 口型同步最佳）。',
   'assistant': '助手',
   'response_style': '回复风格',
   'style_concise': '简洁',

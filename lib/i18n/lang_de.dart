@@ -149,7 +149,7 @@ const Map<String, String> kStringsDe = {
   'show_avatar_sub': 'Sprechender Avatar mit Lippensynchronisation',
   'avatar_reopen': 'Avatar geändert — zum Neuladen umschalten',
   'no_avatar':
-      'Kein Avatar heruntergeladen.\nEinstellungen → Modell-Setup → einen herunterladen (VRM girl hat die beste Lippensynchronisation).',
+      'Kein Avatar heruntergeladen.\nEinstellungen → Modell-Setup → einen herunterladen (Maya hat die beste Lippensynchronisation).',
   'assistant': 'Assistent',
   'response_style': 'Antwortstil',
   'style_concise': 'Knapp',

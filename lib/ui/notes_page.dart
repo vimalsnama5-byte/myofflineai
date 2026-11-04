@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/assistant_controller.dart';
+import '../services/ist_time.dart';
 import '../services/memory_service.dart';
 import '../services/strings.dart';
 import 'result_sheet.dart';
@@ -126,8 +127,10 @@ class _NotesPageState extends State<NotesPage> {
                       }, color: scheme.primary),
                       title: Text(n.title,
                           maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(n.body,
-                          maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                          '${IstTime.short(n.created)} · ${n.body}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis),
                       onTap: () => _editNote(n),
                       trailing: _noteMenu(n),
                     ),

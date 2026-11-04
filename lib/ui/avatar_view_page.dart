@@ -31,8 +31,8 @@ class _AvatarViewPageState extends State<AvatarViewPage> {
   static final _camStart = vm.Vector3(0, 0, 1.9);
 
   ThermionViewer? _viewer;
-  bool _hasMouth = false;
-  bool _hasSkeleton = false;
+  AvatarBounds? _bounds;
+  Size? _previewSize;
   String? _error;
 
   Future<void> _init(ThermionViewer viewer) async {
@@ -51,16 +51,15 @@ class _AvatarViewPageState extends State<AvatarViewPage> {
       final bytes = await File(path).readAsBytes();
       final asset = await viewer.loadGltfFromBuffer(bytes);
       await asset.transformToUnitCube();
-      try {
-        _hasSkeleton = await asset.getBoneCount() > 0;
-      } catch (_) {}
+      var hasMouth = false;
       for (final e in await asset.getChildEntities()) {
         final names = await asset.getMorphTargetNames(entity: e);
         if (AvatarController.looksLikeMouth(names)) {
-          _hasMouth = true;
+          hasMouth = true;
           break;
         }
       }
+      _bounds = await AvatarController.measure(asset: asset, hasMouth: hasMouth);
       if (!mounted) return;
       setState(() {});
       await _apply();
@@ -72,11 +71,10 @@ class _AvatarViewPageState extends State<AvatarViewPage> {
   Future<void> _apply() async {
     final viewer = _viewer;
     if (viewer == null) return;
+    final bounds = _bounds;
+    if (bounds == null) return;
     try {
-      final camera = await viewer.getActiveCamera();
-      final (cam, focus) = AvatarController.framing(
-          hasMouth: _hasMouth, hasSkeleton: _hasSkeleton);
-      await camera.lookAt(cam, focus: focus);
+      await AvatarController.fitCamera(viewer, bounds);
     } catch (_) {}
   }
 
@@ -131,7 +129,13 @@ class _AvatarViewPageState extends State<AvatarViewPage> {
                         ),
                       ),
                     )
-                  : ViewerWidget(
+                  : LayoutBuilder(builder: (context, box) {
+                      if (box.biggest != _previewSize) {
+                        _previewSize = box.biggest;
+                        Future.delayed(
+                            const Duration(milliseconds: 150), _apply);
+                      }
+                      return ViewerWidget(
                       key: const Key('avatar_view_preview'),
                       initialCameraPosition: _camStart,
                       background: Colors.transparent,
@@ -140,7 +144,8 @@ class _AvatarViewPageState extends State<AvatarViewPage> {
                       initial: const Center(
                           child: CircularProgressIndicator()),
                       onViewerAvailable: _init,
-                    ),
+                    );
+                    }),
             ),
           ),
           Expanded(

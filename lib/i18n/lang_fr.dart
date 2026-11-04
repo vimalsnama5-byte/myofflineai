@@ -149,7 +149,7 @@ const Map<String, String> kStringsFr = {
   'show_avatar_sub': 'Avatar parlant avec synchronisation labiale',
   'avatar_reopen': 'Avatar modifié — basculez-le pour le recharger',
   'no_avatar':
-      'Aucun avatar téléchargé.\nRéglages → Configuration des modèles → téléchargez-en un (VRM girl a la meilleure synchronisation labiale).',
+      'Aucun avatar téléchargé.\nRéglages → Configuration des modèles → téléchargez-en un (Maya a la meilleure synchronisation labiale).',
   'assistant': 'Assistant',
   'response_style': 'Style de réponse',
   'style_concise': 'Concis',

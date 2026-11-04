@@ -136,9 +136,13 @@ class TtsService {
 
   /// Plays and completes when playback ends (or is stopped). The duration
   /// fallback covers players that never report completion after stop().
-  Future<void> playAndWait(SpeechResult result) async {
+  /// [onStarted] fires once playback has actually begun — the avatar
+  /// starts its lip-sync clock there so the mouth matches the voice.
+  Future<void> playAndWait(SpeechResult result,
+      {void Function()? onStarted}) async {
     final done = _player.onPlayerComplete.first;
     await _player.play(DeviceFileSource(result.wavPath));
+    onStarted?.call();
     await Future.any([
       done,
       Future<void>.delayed(result.duration + const Duration(milliseconds: 700)),

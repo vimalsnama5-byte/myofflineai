@@ -25,10 +25,16 @@ class LlmService {
     required String language,
     required String style,
     required String customInstructions,
+    String now = '',
+    List<String> memories = const [],
   }) {
     final b = StringBuffer(
         'You are Packet, a private on-device personal assistant. '
         'You run fully offline. ');
+    if (now.isNotEmpty) {
+      b.write('The current date and time in India is $now. '
+          'Use it for anything about today, dates, time or ages. ');
+    }
     b.write(switch (style) {
       'concise' => 'Answer in 1-3 short sentences. ',
       'detailed' => 'Give thorough, well-structured answers. ',
@@ -42,6 +48,14 @@ class LlmService {
     }
     if (customInstructions.trim().isNotEmpty) {
       b.write('User preferences: ${customInstructions.trim()} ');
+    }
+    if (memories.isNotEmpty) {
+      b.write('\nThings the user asked you to remember (with when, IST):\n');
+      for (final m in memories) {
+        b.writeln('- $m');
+      }
+      b.write('Use these facts when relevant; never say you cannot '
+          'remember them. ');
     }
     return b.toString();
   }

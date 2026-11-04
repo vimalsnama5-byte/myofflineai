@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:xml/xml.dart';
 
+import 'ist_time.dart';
 import 'memory_service.dart';
 
 class KnowledgeHit {
@@ -129,7 +130,11 @@ class KnowledgeService {
     for (final n in await _m.listNotes()) {
       final text = '${n.title}\n${n.body}';
       for (final c in chunk(text)) {
-        items.add(_Indexed('note: ${n.title}', c, null));
+        items.add(_Indexed(
+            'note: ${n.title}, saved ${IstTime.date(n.created)} '
+            '${IstTime.time(n.created)} IST',
+            c,
+            null));
       }
     }
     for (final c in await _m.allChunks()) {

@@ -148,7 +148,7 @@ const Map<String, String> kStringsId = {
   'show_avatar_sub': 'Avatar berbicara dengan sinkronisasi bibir',
   'avatar_reopen': 'Avatar berubah — alihkan untuk memuat ulang',
   'no_avatar':
-      'Belum ada avatar terunduh.\nPengaturan → Pengaturan model → unduh satu (VRM girl punya sinkronisasi bibir terbaik).',
+      'Belum ada avatar terunduh.\nPengaturan → Pengaturan model → unduh satu (Maya punya sinkronisasi bibir terbaik).',
   'assistant': 'Asisten',
   'response_style': 'Gaya jawaban',
   'style_concise': 'Ringkas',

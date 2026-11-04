@@ -11,6 +11,7 @@ import 'app_settings.dart';
 import 'avatar_controller.dart';
 import 'knowledge_service.dart';
 import 'llm_service.dart';
+import 'ist_time.dart';
 import 'memory_service.dart';
 import 'model_manager.dart';
 import 'stt_service.dart';
@@ -87,7 +88,7 @@ class AssistantController extends ChangeNotifier {
 
   void log(String message) {
     final line =
-        '${DateTime.now().toIso8601String().substring(11, 19)}  $message';
+        '${IstTime.clock(IstTime.nowMs)}  $message';
     logs.add(line);
     if (logs.length > 200) logs.removeAt(0);
     unawaited(_logFile?.writeAsString('$line\n', mode: FileMode.append));
@@ -269,11 +270,65 @@ class AssistantController extends ChangeNotifier {
     log('No installed voice for $code');
   }
 
-  String get _system => LlmService.systemPrompt(
-        language: _language,
-        style: _settings.responseStyle,
-        customInstructions: _settings.customInstructions,
-      );
+  /// System prompt with the current IST date/time and the user's saved
+  /// "remember …" facts, so memory works even when keyword search misses.
+  Future<String> _buildSystem() async {
+    var memories = const <String>[];
+    try {
+      final notes = await _m.listNotes(kinds: const ['memory']);
+      var budget = 1500;
+      memories = [
+        for (final n in notes.take(20))
+          if ((budget -= n.body.length + 30) > 0)
+            '${n.body.trim()} (saved ${IstTime.short(n.created)})',
+      ];
+    } catch (e) {
+      log('Memory load failed: $e');
+    }
+    return LlmService.systemPrompt(
+      language: _language,
+      style: _settings.responseStyle,
+      customInstructions: _settings.customInstructions,
+      now: IstTime.full(IstTime.nowMs),
+      memories: memories,
+    );
+  }
+
+  static final _todayRe = RegExp(
+      r'\b(today|tonight|this morning)\b|आज|இன்று|ఈరోజు|ಇಂದು|ഇന്ന്|আজ',
+      caseSensitive: false);
+  static final _yesterdayRe = RegExp(
+      r'\byesterday\b|कल|நேற்று|నిన్న|ನಿನ್ನೆ|ഇന്നലെ|গতকাল',
+      caseSensitive: false);
+
+  /// Notes saved on the IST day the user refers to ("what did I note
+  /// today / yesterday?") — keyword search can't match those words.
+  Future<String?> _dayContext(String userText) async {
+    final int dayOffset;
+    if (_yesterdayRe.hasMatch(userText)) {
+      dayOffset = -1;
+    } else if (_todayRe.hasMatch(userText)) {
+      dayOffset = 0;
+    } else {
+      return null;
+    }
+    final from = IstTime.startOfDay(IstTime.nowMs, dayOffset: dayOffset);
+    final to = IstTime.startOfDay(IstTime.nowMs, dayOffset: dayOffset + 1);
+    final notes = (await _m.listNotes(since: from))
+        .where((n) => n.created < to && n.kind != 'summary')
+        .take(12)
+        .toList();
+    if (notes.isEmpty) return null;
+    final b = StringBuffer();
+    for (final n in notes) {
+      final body =
+          n.body.length > 300 ? '${n.body.substring(0, 300)}…' : n.body;
+      b.writeln('- [${IstTime.time(n.created)} IST, ${n.kind}] '
+          '${n.title}: $body');
+    }
+    return 'Notes saved ${dayOffset == 0 ? 'today' : 'yesterday'} '
+        '(${IstTime.date(from)}):\n$b';
+  }
 
   // ---- conversations -------------------------------------------------------
 
@@ -444,7 +499,14 @@ class AssistantController extends ChangeNotifier {
       } catch (e) {
         log('Knowledge search failed: $e');
       }
+      try {
+        final day = await _dayContext(userText);
+        if (day != null) context = context == null ? day : '$day\n$context';
+      } catch (e) {
+        log('Day notes failed: $e');
+      }
     }
+    final system = await _buildSystem();
 
     String reply;
     _generating = true;
@@ -454,7 +516,7 @@ class AssistantController extends ChangeNotifier {
       final buf = StringBuffer();
       partialReply = '';
       await for (final delta in llm.respond(
-        system: _system,
+        system: system,
         history: history,
         userText: userText,
         context: context,
@@ -583,10 +645,11 @@ class AssistantController extends ChangeNotifier {
           status = Strings.t('speaking');
           notifyListeners();
         }
-        avatar.startSpeaking(
-            tts.amplitudeEnvelope(current.samples, current.sampleRate),
-            text: current.text);
-        final playing = tts.playAndWait(current);
+        final envelope =
+            tts.amplitudeEnvelope(current.samples, current.sampleRate);
+        final spoken = current.text;
+        final playing = tts.playAndWait(current,
+            onStarted: () => avatar.startSpeaking(envelope, text: spoken));
         SpeechResult? next;
         if (_speechQueue.isNotEmpty) next = await _synth(_speechQueue.removeAt(0));
         await playing;
@@ -678,7 +741,7 @@ class AssistantController extends ChangeNotifier {
     try {
       final text = await stt.stopAndTranscribe();
       if (text.isEmpty) return '';
-      final stamp = DateTime.now();
+      final stamp = IstTime.now();
       await saveNote(text,
           kind: 'voice',
           title: '${Strings.t('voice_note')} '
@@ -848,8 +911,7 @@ class AssistantController extends ChangeNotifier {
 
   /// Summary of today's chats, notes and tasks.
   Stream<String> dailySummary() async* {
-    final now = DateTime.now();
-    final since = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    final since = IstTime.startOfToday;
     final msgs = await _m.messagesSince(since);
     final notes = await _m.listNotes(since: since);
     final tasks = await _m.listTasks();
@@ -857,7 +919,7 @@ class AssistantController extends ChangeNotifier {
     if (notes.isNotEmpty) {
       b.writeln('Notes today:');
       for (final n in notes.where((n) => n.kind != 'summary')) {
-        b.writeln('- ${n.title}: ${n.body}');
+        b.writeln('- [${IstTime.time(n.created)}] ${n.title}: ${n.body}');
       }
     }
     if (tasks.isNotEmpty) {
@@ -869,7 +931,7 @@ class AssistantController extends ChangeNotifier {
     if (msgs.isNotEmpty) {
       b.writeln('Conversations today:');
       for (final m in msgs.where((m) => m.role == 'user')) {
-        b.writeln('- ${m.text}');
+        b.writeln('- [${IstTime.time(m.ts)}] ${m.text}');
       }
     }
     final content = b.toString();

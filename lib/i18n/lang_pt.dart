@@ -148,7 +148,7 @@ const Map<String, String> kStringsPt = {
   'show_avatar_sub': 'Avatar falante com sincronização labial',
   'avatar_reopen': 'Avatar alterado — toca para o recarregar',
   'no_avatar':
-      'Nenhum avatar descarregado.\nDefinições → Configuração de modelos → descarrega um (VRM girl tem a melhor sincronização labial).',
+      'Nenhum avatar descarregado.\nDefinições → Configuração de modelos → descarrega um (Maya tem a melhor sincronização labial).',
   'assistant': 'Assistente',
   'response_style': 'Estilo de resposta',
   'style_concise': 'Conciso',

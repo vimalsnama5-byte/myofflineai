@@ -157,7 +157,7 @@ const Map<String, String> kStringsEn = {
   'show_avatar_sub': 'Speaking avatar with lip sync',
   'avatar_reopen': 'Avatar changed — toggle the avatar to reload it',
   'no_avatar':
-      'No avatar downloaded.\nSettings → Model setup → download one (VRM girl has the best lip sync).',
+      'No avatar downloaded.\nSettings → Model setup → download one (Maya has the best lip sync).',
   'assistant': 'Assistant',
   'response_style': 'Response style',
   'style_concise': 'Concise',

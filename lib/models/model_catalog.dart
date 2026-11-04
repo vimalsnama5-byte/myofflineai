@@ -408,6 +408,26 @@ ModelSpec _rhasspyVoice({
 }
 
 const kAvatarModels = <ModelSpec>[
+  // Realistic MakeHuman/MPFB character from the TalkingHead project
+  // (CC0 — public domain). Ships the full ARKit + Oculus viseme set
+  // (viseme_aa/E/I/O/U/PP, jawOpen, eyeBlink…) on face, teeth and tongue,
+  // so it gets the most accurate lip sync. Pinned to a commit.
+  ModelSpec(
+    kind: ModelKind.avatar,
+    id: 'maya',
+    name: 'Maya — realistic human (best lip sync)',
+    description:
+        'Realistic woman with full viseme mouth shapes, blinking and '
+        'head movement. CC0 / free to use.',
+    sizeBytes: 36815920,
+    fileName: 'maya.glb',
+    files: [
+      ModelFileItem(
+        'https://raw.githubusercontent.com/met4citizen/TalkingHead/8c3fe13df098fac1ad62bb61972a404d2827ba54/avatars/mpfb.glb',
+        'maya.glb',
+      ),
+    ],
+  ),
   ModelSpec(
     kind: ModelKind.avatar,
     id: 'facecap',

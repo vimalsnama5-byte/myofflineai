@@ -8,6 +8,7 @@ import 'package:vector_math/vector_math_64.dart' as vm;
 
 import '../services/app_settings.dart';
 import '../services/assistant_controller.dart';
+import '../services/ist_time.dart';
 import '../services/knowledge_service.dart';
 import '../services/memory_service.dart';
 import '../services/strings.dart';
@@ -205,7 +206,14 @@ class _ChatPageState extends State<ChatPage> {
       ),
       body: Column(
         children: [
-          if (showAvatar) SizedBox(height: 230, child: _avatarArea()),
+          if (showAvatar)
+            SizedBox(
+              // Scales with the screen so the avatar isn't a thin strip on
+              // tall phones or a wall on tablets / landscape.
+              height: (MediaQuery.sizeOf(context).height * 0.30)
+                  .clamp(190.0, 340.0),
+              child: _avatarArea(),
+            ),
           if (c.state == AssistantState.initializing ||
               c.state == AssistantState.error ||
               c.taskRunning ||
@@ -218,8 +226,23 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
+  Size? _avatarSize;
+
   Widget _avatarArea() {
     final scheme = Theme.of(context).colorScheme;
+    return LayoutBuilder(builder: (context, box) {
+      // The camera fit depends on the panel's aspect ratio: refit once the
+      // viewer has picked up a new size (rotation, split screen, resize).
+      final size = box.biggest;
+      if (size != _avatarSize) {
+        _avatarSize = size;
+        Future.delayed(const Duration(milliseconds: 150), c.avatar.reframe);
+      }
+      return _avatarStack(scheme);
+    });
+  }
+
+  Widget _avatarStack(ColorScheme scheme) {
     return Stack(
       children: [
         ViewerWidget(
@@ -587,9 +610,7 @@ class _ChatDrawerState extends State<_ChatDrawer> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final now = DateTime.now();
-    final todayStart =
-        DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    final todayStart = IstTime.startOfToday;
     final today = c.conversations.where((x) => x.updated >= todayStart);
     final earlier = c.conversations.where((x) => x.updated < todayStart);
 
