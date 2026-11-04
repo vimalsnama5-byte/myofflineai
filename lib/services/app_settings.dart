@@ -11,6 +11,12 @@ class AppSettings extends ChangeNotifier {
   bool showAvatar = false;
   bool useKnowledge = true;
 
+  /// Avatar panel framing: zoom factor (1 = default) and focus pan
+  /// (-1 … 1 each axis).
+  double avatarZoom = 1.0;
+  double avatarDx = 0.0;
+  double avatarDy = 0.0;
+
   /// concise | balanced | detailed | friendly
   String responseStyle = 'balanced';
   String customInstructions = '';
@@ -25,6 +31,10 @@ class AppSettings extends ChangeNotifier {
     };
     showAvatar = (await _m.getPref('showAvatar')) == '1';
     useKnowledge = (await _m.getPref('useKnowledge')) != '0';
+    avatarZoom =
+        double.tryParse(await _m.getPref('avatarZoom') ?? '') ?? 1.0;
+    avatarDx = double.tryParse(await _m.getPref('avatarDx') ?? '') ?? 0.0;
+    avatarDy = double.tryParse(await _m.getPref('avatarDy') ?? '') ?? 0.0;
     responseStyle = await _m.getPref('responseStyle') ?? 'balanced';
     customInstructions = await _m.getPref('customInstructions') ?? '';
   }
@@ -56,6 +66,20 @@ class AppSettings extends ChangeNotifier {
   Future<void> setCustomInstructions(String v) async {
     customInstructions = v;
     await _m.setPref('customInstructions', v);
+    notifyListeners();
+  }
+
+  Future<void> setAvatarZoom(double v) async {
+    avatarZoom = v;
+    await _m.setPref('avatarZoom', v.toStringAsFixed(2));
+    notifyListeners();
+  }
+
+  Future<void> setAvatarOffset(double dx, double dy) async {
+    avatarDx = dx;
+    avatarDy = dy;
+    await _m.setPref('avatarDx', dx.toStringAsFixed(2));
+    await _m.setPref('avatarDy', dy.toStringAsFixed(2));
     notifyListeners();
   }
 

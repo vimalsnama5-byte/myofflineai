@@ -171,4 +171,10 @@ const Map<String, String> kStringsEn = {
   'models': 'Models',
   'data': 'Data',
   'apply': 'Apply',
+  'avatar_view': 'Avatar view',
+  'avatar_view_sub': 'Zoom and position in the chat panel',
+  'avatar_zoom': 'Zoom',
+  'avatar_shift_ud': 'Move up / down',
+  'avatar_shift_lr': 'Move left / right',
+  'reset': 'Reset',
 };

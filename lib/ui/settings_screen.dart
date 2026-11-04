@@ -6,6 +6,7 @@ import '../services/app_settings.dart';
 import '../services/assistant_controller.dart';
 import '../services/model_manager.dart';
 import '../services/strings.dart';
+import 'avatar_view_page.dart';
 import 'setup_screen.dart';
 
 /// Settings tab: appearance, language, assistant behaviour, models, data.
@@ -154,6 +155,14 @@ class _SettingsPageState extends State<SettingsPage> {
               if (!v) c.avatar.detach();
               s.setShowAvatar(v);
             },
+          ),
+          ListTile(
+            leading: const Icon(Icons.center_focus_strong),
+            title: Text(Strings.t('avatar_view')),
+            subtitle: Text(Strings.t('avatar_view_sub')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => AvatarViewPage(controller: c))),
           ),
           _header(Strings.t('language')),
           Padding(

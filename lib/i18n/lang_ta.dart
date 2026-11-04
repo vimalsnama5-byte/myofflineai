@@ -163,4 +163,10 @@ const Map<String, String> kStringsTa = {
   'models': 'மாடல்கள்',
   'data': 'தரவு',
   'apply': 'பயன்படுத்து',
+  'avatar_view': 'அவதார் தோற்றம்',
+  'avatar_view_sub': 'அரட்டை பலகத்தில் ஜூம் மற்றும் நிலை',
+  'avatar_zoom': 'ஜூம்',
+  'avatar_shift_ud': 'மேல் / கீழ் நகர்த்து',
+  'avatar_shift_lr': 'இடம் / வலம் நகர்த்து',
+  'reset': 'மீட்டமை',
 };

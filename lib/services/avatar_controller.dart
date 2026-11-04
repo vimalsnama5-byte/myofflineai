@@ -5,6 +5,8 @@ import 'dart:math';
 import 'package:thermion_flutter/thermion_flutter.dart';
 import 'package:vector_math/vector_math_64.dart' as vm;
 
+import 'app_settings.dart';
+
 /// Drives the GLB avatar inside a [ViewerWidget]: loads the model,
 /// discovers morph targets for lip sync + blinking, and plays an idle
 /// skeletal animation when the model ships one.
@@ -238,23 +240,61 @@ class AvatarController {
     final viewer = _viewer;
     if (viewer == null) return;
     final camera = await viewer.getActiveCamera();
-    if (!(await _hasSkeleton())) {
-      // Head-only / prop models: show the whole unit cube.
-      await camera.lookAt(vm.Vector3(0, 0.05, 1.55), focus: vm.Vector3(0, 0, 0));
-      onLog?.call('camera: whole model');
-      return;
+    final skeleton = await _hasSkeleton();
+    final (cam, focus) =
+        framing(hasMouth: _hasMouth, hasSkeleton: skeleton);
+    await camera.lookAt(cam, focus: focus);
+    onLog?.call('camera: ${!skeleton ? 'whole model' : _hasMouth ? 'head & shoulders' : 'upper body'}');
+  }
+
+  /// Camera pose for the avatar panel. Base frames: lip-sync models get
+  /// head & shoulders, gesture models get upper body, headless models
+  /// get the whole unit cube. AppSettings zoom (× distance⁻¹) and focus
+  /// pan (-1 … 1 → ±0.35 in model space) shift it.
+  static (vm.Vector3 cam, vm.Vector3 focus) framing({
+    required bool hasMouth,
+    required bool hasSkeleton,
+  }) {
+    final s = AppSettings.instance;
+    final zoom = s.avatarZoom.clamp(0.5, 3.0);
+    final px = s.avatarDx * 0.35;
+    final py = s.avatarDy * 0.35;
+    if (!hasSkeleton) {
+      return (vm.Vector3(px, 0.05 + py, 1.55 / zoom),
+          vm.Vector3(px, py, 0));
     }
-    if (_hasMouth) {
-      // Lip-sync model: full head + shoulders, mouth clearly visible.
-      await camera.lookAt(vm.Vector3(0, 0.38, 1.10),
-          focus: vm.Vector3(0, 0.30, 0));
-      onLog?.call('camera: head & shoulders');
-    } else {
-      // Gesture-only characters (e.g. Xbot): upper body.
-      await camera.lookAt(vm.Vector3(0, 0.30, 1.35),
-          focus: vm.Vector3(0, 0.24, 0));
-      onLog?.call('camera: upper body');
+    final focusY = (hasMouth ? 0.30 : 0.24) + py;
+    return (
+      vm.Vector3(px, focusY + (hasMouth ? 0.08 : 0.06),
+          (hasMouth ? 1.10 : 1.35) / zoom),
+      vm.Vector3(px, focusY, 0),
+    );
+  }
+
+  /// Re-applies the framing — call after the user changes avatar
+  /// view settings so the chat panel updates live.
+  Future<void> reframe() async {
+    if (_viewer == null || _asset == null) return;
+    try {
+      await _frameCamera();
+    } catch (_) {}
+  }
+
+  /// Whether the loaded avatar has a usable mouth blend shape.
+  bool get hasMouthShapes => _hasMouth;
+
+  /// True if any morph name looks like an open-mouth/viseme shape —
+  /// used by the avatar-view preview, which loads the asset separately.
+  static bool looksLikeMouth(List<String> names) {
+    const mouths = {
+      'jawopen', 'mouthopen', 'viseme_aa', 'fcl_mth_a',
+      'mth_a', 'vrc.v_aa', 'a', 'aa',
+    };
+    for (final n in names) {
+      final k = n.toLowerCase().split('.').last.split('/').last;
+      if (mouths.contains(k) || k.contains('surprised')) return true;
     }
+    return false;
   }
 
   Future<bool> _hasSkeleton() async {
