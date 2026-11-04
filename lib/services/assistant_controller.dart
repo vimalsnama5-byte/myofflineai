@@ -584,7 +584,8 @@ class AssistantController extends ChangeNotifier {
           notifyListeners();
         }
         avatar.startSpeaking(
-            tts.amplitudeEnvelope(current.samples, current.sampleRate));
+            tts.amplitudeEnvelope(current.samples, current.sampleRate),
+            text: current.text);
         final playing = tts.playAndWait(current);
         SpeechResult? next;
         if (_speechQueue.isNotEmpty) next = await _synth(_speechQueue.removeAt(0));

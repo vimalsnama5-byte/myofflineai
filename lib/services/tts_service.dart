@@ -14,11 +14,13 @@ import 'model_manager.dart';
 /// drive avatar lip-sync envelopes.
 class SpeechResult {
   final String wavPath;
+  final String text;
   final Float32List samples;
   final int sampleRate;
   final Duration duration;
   const SpeechResult({
     required this.wavPath,
+    required this.text,
     required this.samples,
     required this.sampleRate,
     required this.duration,
@@ -99,6 +101,7 @@ class TtsService {
     );
     return SpeechResult(
       wavPath: wavPath,
+      text: trimmed,
       samples: audio.samples,
       sampleRate: audio.sampleRate,
       duration: Duration(

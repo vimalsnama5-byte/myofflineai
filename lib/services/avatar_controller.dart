@@ -6,6 +6,7 @@ import 'package:thermion_flutter/thermion_flutter.dart';
 import 'package:vector_math/vector_math_64.dart' as vm;
 
 import 'app_settings.dart';
+import 'viseme_track.dart';
 
 /// Drives the GLB avatar inside a [ViewerWidget]: loads the model,
 /// discovers morph targets for lip sync + blinking, and plays an idle
@@ -18,6 +19,7 @@ class AvatarController {
   final Map<ThermionEntity, _MorphInfo> _morphEntities = {};
 
   List<double> _envelope = const [];
+  List<VisemeSegment>? _track;
   int _envIndex = 0;
   Timer? _lipTimer;
   Timer? _blinkTimer;
@@ -333,13 +335,14 @@ class AvatarController {
         'a', 'aa',
       ]);
       if (mouthIdx < 0) mouthIdx = lower.indexWhere((n) => n.contains('surprised'));
-      // Extra mouth shapes for variety while talking (O, E/I, U).
+      // Extra mouth shapes for variety while talking, in fixed order
+      // [O, E, I, U] with -1 where a shape is absent.
       final visemes = [
         find(['fcl_mth_o', 'viseme_o', 'mouthfunnel', 'o', 'oh']),
         find(['fcl_mth_e', 'viseme_e', 'mouthstretch_l', 'e', 'ee']),
         find(['fcl_mth_i', 'viseme_i', 'mouthsmile_l', 'i', 'ih']),
         find(['fcl_mth_u', 'viseme_u', 'mouthpucker', 'u', 'ou']),
-      ].where((i) => i >= 0 && i != mouthIdx).toList();
+      ];
 
       bool isClose(String n) =>
           n.contains('blink') ||
@@ -406,7 +409,7 @@ class AvatarController {
 
   bool _eyesClosed = false;
   double _mouth = 0;
-  int _viseme = -1; // index into _MorphInfo.visemes, -1 = plain "A"
+  MouthShape _shape = MouthShape.rest;
 
   Future<void> _blink() async {
     _eyesClosed = true;
@@ -429,12 +432,24 @@ class AvatarController {
         if (info.blinkR >= 0) w[info.blinkR] = 1;
       }
       if (info.mouth >= 0) {
-        final v = info.visemes.isEmpty ? -1 : _viseme % info.visemes.length;
-        if (_viseme < 0 || v < 0) {
-          w[info.mouth] = _mouth;
+        // The spoken text picks the viseme (Papagayo-style); the audio
+        // envelope decides how wide it opens.
+        final slot = switch (_shape) {
+          MouthShape.o => 0,
+          MouthShape.e => 1,
+          MouthShape.i => 2,
+          MouthShape.u => 3,
+          _ => -1,
+        };
+        if (_shape == MouthShape.closed) {
+          w[info.mouth] = _mouth * 0.1; // lips pressed (m/b/p)
+        } else if (_shape == MouthShape.rest) {
+          w[info.mouth] = _mouth * 0.35;
+        } else if (slot >= 0 && info.visemes[slot] >= 0) {
+          w[info.mouth] = _mouth * 0.35; // jaw helps the vowel shape
+          w[info.visemes[slot]] = _mouth * 0.9;
         } else {
-          w[info.mouth] = _mouth * 0.45;
-          w[info.visemes[v]] = _mouth * 0.85;
+          w[info.mouth] = _mouth; // generic "A"
         }
       }
       await _asset?.setMorphTargetWeights(entry.key, w);
@@ -442,12 +457,17 @@ class AvatarController {
   }
 
   /// Start lip-syncing to a playback envelope (values 0..1 per ~50 ms tick).
+  /// [text] is the sentence being spoken — used to build a Papagayo-style
+  /// viseme track so mouth shapes match the actual words, not just volume.
   /// Models without mouth shapes play a talking gesture instead.
-  void startSpeaking(List<double> envelope) {
+  void startSpeaking(List<double> envelope, {String text = ''}) {
     final asset = _asset;
     if (asset == null) return;
     _speaking = true;
-    onLog?.call('speak: env=${envelope.length} mouth=$_hasMouth');
+    _track =
+        text.trim().isEmpty ? null : buildVisemeTrack(text);
+    onLog?.call('speak: env=${envelope.length} vis=${_track?.length ?? 0} '
+        'mouth=$_hasMouth');
     _envelope = envelope;
     _envIndex = 0;
     _lipTimer?.cancel();
@@ -469,9 +489,18 @@ class AvatarController {
       // Shape the curve so quiet speech still reads as mouth movement.
       final v = _envelope[_envIndex++];
       _mouth = pow(v, 0.6).clamp(0.0, 1.0).toDouble();
-      // New "syllable" shape every ~150 ms: plain A or a random O/E/I/U.
-      if (_envIndex % 3 == 0) {
-        _viseme = _rng.nextDouble() < 0.4 ? -1 : _rng.nextInt(4);
+      final track = _track;
+      if (track != null && track.isNotEmpty) {
+        _shape = track.shapeAt(_envIndex / _envelope.length);
+      } else if (_envIndex % 3 == 0) {
+        // No text track — fall back to cycling vowel shapes.
+        _shape = switch (_rng.nextInt(6)) {
+          0 => MouthShape.o,
+          1 => MouthShape.e,
+          2 => MouthShape.i,
+          3 => MouthShape.u,
+          _ => MouthShape.a,
+        };
       }
       await _applyWeights();
     });
@@ -484,7 +513,8 @@ class AvatarController {
     _lipTimer?.cancel();
     _lipTimer = null;
     _mouth = 0;
-    _viseme = -1;
+    _shape = MouthShape.rest;
+    _track = null;
     await _applyWeights();
     final asset = _asset;
     if (!_talkPlaying || asset == null || _talkAnim == null) return;
@@ -501,11 +531,13 @@ class AvatarController {
   /// Small "listening" cue — nod via a subtle smile weight bump.
   Future<void> poke() async {
     if (_speaking) return;
-    _mouth = 0.15;
+    _mouth = 0.2;
+    _shape = MouthShape.a;
     await _applyWeights();
     await Future.delayed(const Duration(milliseconds: 180));
     if (!_speaking) {
       _mouth = 0;
+      _shape = MouthShape.rest;
       await _applyWeights();
     }
   }
