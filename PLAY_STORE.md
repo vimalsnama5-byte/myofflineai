@@ -110,7 +110,16 @@ Play needs a **public web link**. Easiest options:
 | Target audience | **18 and over** (recommended). Picking children's ages pulls in the much stricter Families policy. |
 | News app | No |
 | Data safety | See below |
-| Government app / Financial features / Health | No / None / None |
+| Government apps | **No** |
+| Financial features | **"My app doesn't provide any financial features"** |
+| Health apps | **Tick nothing.** Choose that the app has no health features |
+| App category | **Productivity**. Not Health & Fitness, Medical or Finance |
+
+> ⚠️ **Personal developer accounts can't publish health, financial, VPN or
+> government apps.** If any of the declarations above says otherwise, Play
+> rejects the app with *"Violation of Play Console Requirements … requires
+> an organization account"*. Fix the declaration and send the changes for
+> review again.
 
 ### Data safety form
 
