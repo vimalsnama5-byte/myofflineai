@@ -189,7 +189,6 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> _loadStt() async {
     log('Loading STT');
-    await _matchSttToLanguage(_language);
     stt.onSilenceTimeout = () {
       if (state == AssistantState.listening && !recordingNote) {
         unawaited(finishListening());
@@ -199,9 +198,31 @@ class AssistantController extends ChangeNotifier {
       micLevel = level;
       notifyListeners();
     };
-    await stt.loadModel(await _installDirFor(ModelKind.stt),
-        language: AppLanguages.byCode(_language).whisper);
+    await _configureListening(_language);
     log('STT ready (lang=$_language)');
+  }
+
+  /// Picks the speech recogniser for [code]: the phone's own when built-in
+  /// voice is on (or no model is downloaded), else the downloaded
+  /// IndicConformer / Whisper model that matches the language.
+  Future<void> _configureListening(String code) async {
+    final builtIn = _settings.builtInVoice ||
+        await ModelManager.instance.activeSpec(ModelKind.stt) == null;
+    if (!builtIn) {
+      await _matchSttToLanguage(code);
+      try {
+        await stt.loadModel(await _installDirFor(ModelKind.stt),
+            language: AppLanguages.byCode(code).whisper);
+        log('Speech input -> downloaded model ($code)');
+        return;
+      } catch (e) {
+        log('STT model failed, using phone recogniser: $e');
+      }
+    }
+    final ok = await stt.useDeviceRecognizer(code);
+    log(ok
+        ? 'Speech input -> phone recogniser ($code)'
+        : 'Phone has no speech recognition service');
   }
 
   // ---- preferences ---------------------------------------------------------
@@ -237,10 +258,8 @@ class AssistantController extends ChangeNotifier {
     recordingNote = false;
     await interrupt();
 
-    await _matchSttToLanguage(code);
     try {
-      await stt.loadModel(await _installDirFor(ModelKind.stt),
-          language: AppLanguages.byCode(code).whisper);
+      await _configureListening(code);
     } catch (e) {
       log('STT reload failed: $e');
     }
@@ -287,7 +306,7 @@ class AssistantController extends ChangeNotifier {
   /// A wrong-language voice is never used — it would read gibberish.
   Future<void> _configureVoice(String code) async {
     deviceVoiceMissing = false;
-    if (!_settings.preferDeviceVoice) {
+    if (!_settings.builtInVoice) {
       final sel = await ModelManager.instance.activeSpec(ModelKind.tts);
       ModelSpec? pick = sel?.lang == code ? sel : null;
       if (pick == null) {
@@ -323,9 +342,16 @@ class AssistantController extends ChangeNotifier {
     }
   }
 
-  /// Re-picks the voice after the voice preference changes.
+  /// Re-picks speech input and voice after the built-in voice switch
+  /// changes.
   Future<void> refreshVoice() async {
+    if (stt.isListening) await stt.cancel();
     await interrupt();
+    try {
+      await _configureListening(_language);
+    } catch (e) {
+      log('STT switch failed: $e');
+    }
     await _configureVoice(_language);
     notifyListeners();
   }

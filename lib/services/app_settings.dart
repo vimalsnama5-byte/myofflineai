@@ -10,9 +10,10 @@ class AppSettings extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   bool showAvatar = false;
 
-  /// Speak with the phone's own voices even when a downloaded voice
-  /// exists for the language.
-  bool preferDeviceVoice = false;
+  /// Use the phone's built-in speech recognition and voices for every
+  /// language (no Ear / Voice model downloads needed). Off = the
+  /// downloaded IndicConformer / Whisper and Piper models.
+  bool builtInVoice = true;
 
   /// '2d' = drawn Papagayo avatar (default), '3d' = downloaded GLB/VRM.
   String avatarStyle = '2d';
@@ -39,7 +40,10 @@ class AppSettings extends ChangeNotifier {
     };
     showAvatar = (await _m.getPref('showAvatar')) == '1';
     avatarStyle = (await _m.getPref('avatarStyle')) == '3d' ? '3d' : '2d';
-    preferDeviceVoice = (await _m.getPref('preferDeviceVoice')) == '1';
+    builtInVoice = (await _m.getPref('builtInVoice') ??
+            await _m.getPref('preferDeviceVoice') ??
+            '1') ==
+        '1';
     useKnowledge = (await _m.getPref('useKnowledge')) != '0';
     avatarZoom =
         double.tryParse(await _m.getPref('avatarZoom') ?? '') ?? 1.0;
@@ -61,9 +65,9 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setPreferDeviceVoice(bool v) async {
-    preferDeviceVoice = v;
-    await _m.setPref('preferDeviceVoice', v ? '1' : '0');
+  Future<void> setBuiltInVoice(bool v) async {
+    builtInVoice = v;
+    await _m.setPref('builtInVoice', v ? '1' : '0');
     notifyListeners();
   }
 

@@ -15,6 +15,7 @@ import 'services/memory_service.dart';
 import 'services/model_manager.dart';
 import 'services/strings.dart';
 import 'ui/app_shell.dart';
+import 'ui/widgets/animated_backdrop.dart';
 import 'ui/crash_screen.dart';
 import 'ui/setup_screen.dart';
 
@@ -42,11 +43,12 @@ ThemeData _theme(Brightness b) {
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
-    scaffoldBackgroundColor:
-        b == Brightness.light ? _ivorySurface : scheme.surface,
+    // Pages are transparent: the animated backdrop (main builder) shows
+    // through behind every screen.
+    scaffoldBackgroundColor: Colors.transparent,
     appBarTheme: AppBarTheme(
-      backgroundColor:
-          b == Brightness.light ? _ivorySurface : scheme.surface,
+      backgroundColor: (b == Brightness.light ? _ivorySurface : scheme.surface)
+          .withValues(alpha: 0.82),
       surfaceTintColor: Colors.transparent,
       titleTextStyle: TextStyle(
           fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface),
@@ -115,7 +117,7 @@ class _PacketAiAppState extends State<PacketAiApp> {
               systemNavigationBarIconBrightness:
                   dark ? Brightness.light : Brightness.dark,
             ),
-            child: child!,
+            child: AnimatedBackdrop(child: child!),
           );
         },
         home: FutureBuilder<_Boot>(

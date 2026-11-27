@@ -8,7 +8,7 @@ import '../services/assistant_controller.dart';
 import '../services/model_manager.dart';
 import '../services/strings.dart';
 import 'avatar_view_page.dart';
-import 'setup_screen.dart';
+import 'model_hub.dart';
 
 /// Settings tab: appearance, language, assistant behaviour, models, data.
 class SettingsPage extends StatefulWidget {
@@ -50,39 +50,11 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) setState(() {});
   }
 
-  String _kindLabel(ModelKind k) => switch (k) {
-        ModelKind.llm => Strings.t('llm_label'),
-        ModelKind.stt => Strings.t('stt_label'),
-        ModelKind.tts => Strings.t('tts_label'),
-        ModelKind.avatar => Strings.t('avatar_label'),
-      };
-
-  Future<void> _openSetup() async {
-    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-        builder: (_) => const SetupScreen(fromSettings: true)));
-    await _load();
-    if (changed == true) await c.reloadModels();
-  }
-
-  Future<void> _selectSpec(ModelKind kind, String id) async {
-    if (_installed[id] != true && id != kCustomAvatarSpec.id) {
-      // Not downloaded yet — download from the setup screen.
-      await _openSetup();
-      return;
-    }
-    await ModelManager.instance.select(kind, id);
-    await _load();
-    if (kind == ModelKind.avatar) {
-      c.avatar.detach();
-      _snack(Strings.t('avatar_reopen'));
-    } else {
-      await c.reloadModels();
-    }
-  }
-
   /// Per-language voice/STT readiness note under the language picker:
   /// no voice exists / none downloaded / multilingual Whisper needed.
   Widget _languageHint(ColorScheme scheme) {
+    // Built-in phone voice covers every language; no model hints needed.
+    if (s.builtInVoice) return const SizedBox.shrink();
     final parts = <String>[];
     if (AppLanguages.voices(c.language).isEmpty) {
       parts.add(Strings.t('no_offline_voice'));
@@ -100,8 +72,10 @@ class _SettingsPageState extends State<SettingsPage> {
     if (parts.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Text(parts.join(' '),
-          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+      child: Text(
+        parts.join(' '),
+        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+      ),
     );
   }
 
@@ -111,12 +85,15 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _header(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-        child: Text(text,
-            style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).colorScheme.primary)),
-      );
+    padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontWeight: FontWeight.w600,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -132,17 +109,20 @@ class _SettingsPageState extends State<SettingsPage> {
             child: SegmentedButton<ThemeMode>(
               segments: [
                 ButtonSegment(
-                    value: ThemeMode.system,
-                    icon: const Icon(Icons.brightness_auto),
-                    label: Text(Strings.t('theme_system'))),
+                  value: ThemeMode.system,
+                  icon: const Icon(Icons.brightness_auto),
+                  label: Text(Strings.t('theme_system')),
+                ),
                 ButtonSegment(
-                    value: ThemeMode.light,
-                    icon: const Icon(Icons.light_mode),
-                    label: Text(Strings.t('theme_light'))),
+                  value: ThemeMode.light,
+                  icon: const Icon(Icons.light_mode),
+                  label: Text(Strings.t('theme_light')),
+                ),
                 ButtonSegment(
-                    value: ThemeMode.dark,
-                    icon: const Icon(Icons.dark_mode),
-                    label: Text(Strings.t('theme_dark'))),
+                  value: ThemeMode.dark,
+                  icon: const Icon(Icons.dark_mode),
+                  label: Text(Strings.t('theme_dark')),
+                ),
               ],
               selected: {s.themeMode},
               onSelectionChanged: (v) => s.setThemeMode(v.first),
@@ -165,9 +145,13 @@ class _SettingsPageState extends State<SettingsPage> {
               child: SegmentedButton<String>(
                 segments: [
                   ButtonSegment(
-                      value: '2d', label: Text(Strings.t('avatar_style_2d'))),
+                    value: '2d',
+                    label: Text(Strings.t('avatar_style_2d')),
+                  ),
                   ButtonSegment(
-                      value: '3d', label: Text(Strings.t('avatar_style_3d'))),
+                    value: '3d',
+                    label: Text(Strings.t('avatar_style_3d')),
+                  ),
                 ],
                 selected: {s.avatarStyle},
                 onSelectionChanged: (v) {
@@ -183,8 +167,9 @@ class _SettingsPageState extends State<SettingsPage> {
             title: Text(Strings.t('avatar_view')),
             subtitle: Text(Strings.t('avatar_view_sub')),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => AvatarViewPage(controller: c))),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => AvatarViewPage(controller: c)),
+            ),
           ),
           _header(Strings.t('language')),
           Padding(
@@ -221,7 +206,10 @@ class _SettingsPageState extends State<SettingsPage> {
               underline: const SizedBox(),
               items: [
                 for (final v in ['concise', 'balanced', 'detailed', 'friendly'])
-                  DropdownMenuItem(value: v, child: Text(Strings.t('style_$v'))),
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text(Strings.t('style_$v')),
+                  ),
               ],
               onChanged: (v) {
                 if (v != null) s.setResponseStyle(v);
@@ -239,7 +227,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 labelText: Strings.t('custom_instructions'),
                 hintText: Strings.t('custom_instructions_hint'),
                 border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ),
@@ -256,78 +245,63 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: c.setVoiceOutput,
           ),
           SwitchListTile(
-            title: Text(Strings.t('phone_voice')),
-            subtitle: Text(Strings.t('phone_voice_sub')),
-            value: s.preferDeviceVoice,
+            secondary: const Icon(Icons.phone_android),
+            title: Text(Strings.t('builtin_voice')),
+            subtitle: Text(
+              s.builtInVoice
+                  ? Strings.t('builtin_voice_on')
+                  : Strings.t('builtin_voice_off'),
+            ),
+            value: s.builtInVoice,
             onChanged: (v) async {
-              await s.setPreferDeviceVoice(v);
+              await s.setBuiltInVoice(v);
               await c.refreshVoice();
+              if (mounted) setState(() {});
             },
           ),
-          ListTile(
-            leading: Icon(
+          if (s.builtInVoice || c.deviceVoiceMissing)
+            ListTile(
+              leading: Icon(
                 c.deviceVoiceMissing
                     ? Icons.warning_amber_rounded
                     : Icons.record_voice_over_outlined,
                 color: c.deviceVoiceMissing
                     ? Theme.of(context).colorScheme.error
-                    : null),
-            title: Text(Strings.t('install_voices')),
-            subtitle: Text(c.deviceVoiceMissing
-                ? Strings.t('install_voices_missing')
-                : Strings.t('install_voices_sub')),
-            trailing: const Icon(Icons.open_in_new),
-            onTap: () async {
-              // Android's text-to-speech settings: "Install voice data"
-              // lists Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali…
-              for (final action in [
-                'com.android.settings.TTS_SETTINGS',
-                'android.speech.tts.engine.INSTALL_TTS_DATA',
-              ]) {
-                try {
-                  await AndroidIntent(action: action).launch();
-                  break;
-                } catch (_) {}
-              }
-            },
-          ),
-          _header(Strings.t('models')),
-          for (final kind in ModelKind.values)
-            ListTile(
-              title: Text(_kindLabel(kind)),
-              subtitle: DropdownButton<String>(
-                // Selection may point at a removed catalog entry.
-                value: (specsFor(kind).any((s) => s.id == _sel[kind]) ||
-                        _sel[kind] == kCustomAvatarSpec.id)
-                    ? _sel[kind]
                     : null,
-                isExpanded: true,
-                underline: const SizedBox(),
-                items: [
-                  for (final spec in specsFor(kind))
-                    DropdownMenuItem(
-                      value: spec.id,
-                      child: Text(
-                        '${spec.name}${_installed[spec.id] == true ? '' : '  (${Strings.t('not_downloaded')})'}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  if (kind == ModelKind.avatar &&
-                      _sel[kind] == kCustomAvatarSpec.id)
-                    DropdownMenuItem(
-                        value: kCustomAvatarSpec.id,
-                        child: Text(Strings.t('custom_glb'))),
-                ],
-                onChanged: (v) {
-                  if (v != null && v != _sel[kind]) _selectSpec(kind, v);
-                },
               ),
+              title: Text(Strings.t('install_voices')),
+              subtitle: Text(
+                c.deviceVoiceMissing
+                    ? Strings.t('install_voices_missing')
+                    : Strings.t('install_voices_sub'),
+              ),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: () async {
+                // Android's text-to-speech settings: "Install voice data"
+                // lists Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali…
+                for (final action in [
+                  'com.android.settings.TTS_SETTINGS',
+                  'android.speech.tts.engine.INSTALL_TTS_DATA',
+                ]) {
+                  try {
+                    await AndroidIntent(action: action).launch();
+                    break;
+                  } catch (_) {}
+                }
+              },
             ),
+          _header(Strings.t('models')),
           ListTile(
-            leading: const Icon(Icons.download),
-            title: Text(Strings.t('model_setup')),
-            subtitle: Text(Strings.t('model_setup_sub')),
-            onTap: _openSetup,
+            leading: const Icon(Icons.hub_outlined),
+            title: Text(Strings.t('models_title')),
+            subtitle: Text(Strings.t('models_sub')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => ModelHubPage(controller: c)),
+              );
+              await _load();
+            },
           ),
           _header(Strings.t('data')),
           ListTile(
@@ -343,14 +317,16 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: const Icon(Icons.bug_report),
             title: Text(Strings.t('debug_logs')),
             subtitle: Text('${c.logs.length} ${Strings.t('entries')}'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => _LogsScreen(logs: c.logs),
-            )),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => _LogsScreen(logs: c.logs)),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(Strings.t('about'),
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+            child: Text(
+              Strings.t('about'),
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            ),
           ),
         ],
       ),
@@ -370,7 +346,11 @@ class _LogsScreen extends StatelessWidget {
           ? Center(child: Text(Strings.t('no_log')))
           : ListView.builder(
               padding: EdgeInsets.fromLTRB(
-                  12, 12, 12, 12 + MediaQuery.viewPaddingOf(context).bottom),
+                12,
+                12,
+                12,
+                12 + MediaQuery.viewPaddingOf(context).bottom,
+              ),
               itemCount: logs.length,
               itemBuilder: (_, i) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),

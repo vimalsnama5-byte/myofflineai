@@ -133,6 +133,13 @@ Play needs a **public web link**. Easiest options:
 Reports go out only when the user sends an email from their own mail app, so
 the app itself doesn't transmit them.
 
+**Built-in phone voice:** with this setting on (the default), speech is
+recognised by Android's system speech service, which may use Google's servers
+when the phone has no offline pack for the language. The app itself does not
+collect or transmit audio, so the answer above stays "No". Keep the privacy
+policy's microphone section (which explains this) published at your policy URL,
+and re-publish it after this update.
+
 ## 6. Testing tracks
 
 1. **Internal testing** (instant, up to 100 testers): upload `app-release.aab`,

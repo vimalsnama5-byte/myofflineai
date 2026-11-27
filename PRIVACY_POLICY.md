@@ -1,6 +1,6 @@
 # Privacy Policy — Packet AI
 
-_Last updated: 4 November 2026_
+_Last updated: 27 November 2026_
 
 Packet AI ("the app") is a personal AI assistant that runs **entirely on your
 device**. This policy explains what the app does with your information.
@@ -28,8 +28,18 @@ You can also delete conversations, notes, documents and tasks inside the app.
 ## Microphone permission
 
 The app asks for the microphone permission only so you can talk to the
-assistant and record voice notes. Speech recognition runs on your device. Audio
-is never sent to the developer or to any server.
+assistant and record voice notes. Audio is never sent to the developer.
+
+How your speech is turned into text depends on a setting:
+
+- **Built-in phone voice (on by default):** the app uses your phone's own
+  speech recognition service (for example Google's). If your phone has the
+  offline speech pack for your language installed, recognition happens on the
+  device. If not, your phone's speech service may send the audio to its
+  provider to recognise it, under that provider's privacy policy.
+- **Downloaded models (built-in voice off):** speech recognition runs fully on
+  your device with the downloaded IndicConformer or Whisper model. Audio never
+  leaves the phone.
 
 ## Spoken replies
 
