@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     # Secrets live in the "alpha" environment (Settings → Environments).
     environment: alpha
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       # The default runner has ~14 GB free; the native ML libraries need
       # more during bundleRelease. Drop preinstalled tools we never use
@@ -33,6 +33,26 @@ jobs:
           sudo docker image prune --all --force || true
           sudo apt-get clean
           df -h /
+
+      # Private-repo runners have ~7 GB RAM, but android/gradle.properties
+      # asks for an 8 GB heap (fine on the dev PC). Add swap and cap the
+      # Gradle heap for CI only; ~/.gradle/gradle.properties wins over the
+      # project file.
+      - name: Add swap and cap Gradle memory
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/gradle.properties <<PROPS
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError
+          org.gradle.daemon=false
+          org.gradle.workers.max=2
+          kotlin.daemon.jvmargs=-Xmx1g
+          PROPS
 
       - uses: actions/checkout@v5
 
