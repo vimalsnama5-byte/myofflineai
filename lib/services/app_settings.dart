@@ -10,13 +10,14 @@ class AppSettings extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   bool showAvatar = false;
 
-  /// Use the phone's built-in speech recognition (input) and voices
-  /// (output) instead of downloaded STT/TTS models. When on, the
-  /// downloadable Ears/Voice model options are hidden.
-  bool builtInVoice = false;
+  /// Phone speech output / input (Google voices and recognizer) instead
+  /// of downloaded Piper / Whisper models.
+  bool preferDeviceVoice = true;
+  bool preferDeviceInput = true;
 
-  /// Back-compat alias (older builds only switched the output voice).
-  bool get preferDeviceVoice => builtInVoice;
+  /// Built-in voice = phone input AND output. When on, the downloadable
+  /// Ears/Speech model options are hidden.
+  bool get builtInVoice => preferDeviceVoice && preferDeviceInput;
 
   /// Animated vector background behind every page.
   bool animatedBackground = true;
@@ -46,10 +47,8 @@ class AppSettings extends ChangeNotifier {
     };
     showAvatar = (await _m.getPref('showAvatar')) == '1';
     avatarStyle = (await _m.getPref('avatarStyle')) == '3d' ? '3d' : '2d';
-    final builtIn = await _m.getPref('builtInVoice');
-    builtInVoice = builtIn != null
-        ? builtIn == '1'
-        : (await _m.getPref('preferDeviceVoice')) == '1';
+    preferDeviceVoice = (await _m.getPref('preferDeviceVoice')) != '0';
+    preferDeviceInput = (await _m.getPref('preferDeviceInput')) != '0';
     animatedBackground = (await _m.getPref('animatedBackground')) != '0';
     useKnowledge = (await _m.getPref('useKnowledge')) != '0';
     avatarZoom =
@@ -72,15 +71,30 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Switches both phone input and phone output together.
   Future<void> setBuiltInVoice(bool v) async {
-    builtInVoice = v;
-    await _m.setPref('builtInVoice', v ? '1' : '0');
+    preferDeviceVoice = v;
+    preferDeviceInput = v;
+    await _m.setPref('preferDeviceVoice', v ? '1' : '0');
+    await _m.setPref('preferDeviceInput', v ? '1' : '0');
     notifyListeners();
   }
 
   Future<void> setAnimatedBackground(bool v) async {
     animatedBackground = v;
     await _m.setPref('animatedBackground', v ? '1' : '0');
+    notifyListeners();
+  }
+
+  Future<void> setPreferDeviceVoice(bool v) async {
+    preferDeviceVoice = v;
+    await _m.setPref('preferDeviceVoice', v ? '1' : '0');
+    notifyListeners();
+  }
+
+  Future<void> setPreferDeviceInput(bool v) async {
+    preferDeviceInput = v;
+    await _m.setPref('preferDeviceInput', v ? '1' : '0');
     notifyListeners();
   }
 

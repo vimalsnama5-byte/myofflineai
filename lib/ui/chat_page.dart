@@ -230,6 +230,7 @@ class _ChatPageState extends State<ChatPage> {
             ),
           if (c.state == AssistantState.initializing ||
               c.state == AssistantState.error ||
+              c.status == Strings.t('didnt_catch') ||
               c.taskRunning ||
               c.state == AssistantState.listening)
             _statusBanner(),
@@ -314,6 +315,8 @@ class _ChatPageState extends State<ChatPage> {
         children: [
           if (c.state == AssistantState.listening)
             Icon(Icons.mic, size: 18, color: scheme.error)
+          else if (c.status == Strings.t('didnt_catch'))
+            const Icon(Icons.mic_none, size: 18)
           else if (!isError)
             const SizedBox(
                 width: 16,
@@ -550,7 +553,8 @@ class _ChatPageState extends State<ChatPage> {
             Expanded(
               child: TextField(
                 controller: _text,
-                enabled: canType,
+                enabled: canType || listening,
+                readOnly: listening,
                 minLines: 1,
                 maxLines: 5,
                 textInputAction: TextInputAction.send,

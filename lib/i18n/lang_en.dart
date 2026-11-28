@@ -21,7 +21,7 @@ const Map<String, String> kStringsEn = {
   // setup
   'setup_title': 'Packet AI — one-time setup',
   'setup_intro':
-      'Everything runs offline. Download one model for each part — this only needs internet once.',
+      'Download an AI brain to start. Speech and avatar downloads are optional.',
   'brain': 'AI brain (GGUF, llama.cpp)',
   'ears': 'Ears — speech input (IndicConformer / Whisper)',
   'voice': "Voice (optional — your phone's voices are used otherwise)",
@@ -30,7 +30,7 @@ const Map<String, String> kStringsEn = {
   'custom_glb': 'Custom GLB',
   'custom_glb_sel': 'Imported file selected',
   'launch': 'Launch Packet AI',
-  'download_all': 'Download all models to continue',
+  'download_all': 'Download an AI brain to continue',
   'download': 'Download',
   'installed': 'Installed',
   'keep_models': 'Keep models after reinstalls',
@@ -224,4 +224,17 @@ const Map<String, String> kStringsEn = {
   'avatar_models_3d': '3D avatar models',
   'stt_missing_turn_on':
       'No speech model downloaded — download one below or turn built-in voice back on.',
+  'dashboard': 'Dashboard',
+  'learn_language': 'Language learning',
+  'learn_subject': 'Learning subjects',
+  'subject': 'Subject',
+  'start_lesson': 'Start lesson',
+  'online_models': 'Online model catalog',
+  'all_providers': 'All providers',
+  'all_sizes': 'All sizes',
+  'unknown_size': 'Unspecified',
+  'no_models': 'No matching models',
+  'catalog_unavailable': 'Catalog unavailable. Check your connection.',
+  'phone_input': 'Prefer on-device speech input',
+  'input_missing': 'Install a speech model in Model setup to use offline input.',
 };

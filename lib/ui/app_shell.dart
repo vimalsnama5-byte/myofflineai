@@ -8,6 +8,7 @@ import '../services/assistant_controller.dart';
 import '../services/strings.dart';
 import 'chat_page.dart';
 import 'docs_page.dart';
+import 'dashboard_page.dart';
 import 'notes_page.dart';
 import 'settings_screen.dart';
 import 'voice_page.dart';
@@ -39,6 +40,7 @@ class _AppShellState extends State<AppShell> {
     (Icons.description_outlined, Icons.description, 'tab_docs'),
     (Icons.mic_none, Icons.mic, 'tab_voice'),
     (Icons.settings_outlined, Icons.settings, 'tab_settings'),
+    (Icons.dashboard_outlined, Icons.dashboard, 'dashboard'),
   ];
 
   @override
@@ -68,6 +70,7 @@ class _AppShellState extends State<AppShell> {
             DocsPage(controller: _controller, onAskInChat: _goToChat),
             VoicePage(controller: _controller),
             SettingsPage(controller: _controller),
+            DashboardPage(controller: _controller, onChat: _goToChat),
           ],
         ),
         bottomNavigationBar: _GooNavBar(

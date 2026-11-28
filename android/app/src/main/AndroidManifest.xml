@@ -41,14 +41,13 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
         <!-- Phone text-to-speech engines (Google voices for Indian
              languages) must be visible to the app on Android 11+. -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
-        </intent>
-        <!-- Phone speech recognizer (built-in voice input) on Android 11+. -->
-        <intent>
-            <action android:name="android.speech.RecognitionService"/>
         </intent>
         <!-- "Report response" opens the user's mail app. -->
         <intent>

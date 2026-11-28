@@ -70,28 +70,23 @@ class TtsService {
   /// the phone has no voice for it (the user can install one from the
   /// system text-to-speech settings).
   Future<bool> useDeviceVoice(String languageCode) async {
+    // Never keep speaking with the previous locale if the new selection fails.
+    _deviceLocale = null;
+    engine = TtsEngine.device;
     final t = _device ??= FlutterTts();
     await t.awaitSynthCompletion(true);
     final locale = localeFor(languageCode);
-    _deviceLocale = null;
-    var ok = await t.isLanguageAvailable(locale) == true;
-    if (!ok && locale.contains('-')) {
-      // Some engines only know the bare language ("ta").
-      final bare = locale.split('-').first;
-      if (await t.isLanguageAvailable(bare) == true) {
-        ok = true;
-        _deviceLocale = bare;
+    for (final candidate in {locale, languageCode}) {
+      if (await t.isLanguageAvailable(candidate) != true ||
+          await t.setLanguage(candidate) != 1) {
+        continue;
       }
-    } else {
-      _deviceLocale = locale;
-    }
-    if (ok) {
-      await t.setLanguage(_deviceLocale!);
       await t.setSpeechRate(0.5); // Android's normal pace
       await t.setPitch(1.0);
+      _deviceLocale = candidate;
+      return true;
     }
-    engine = TtsEngine.device;
-    return ok;
+    return false;
   }
 
   /// Whether the phone reports a voice for [languageCode].

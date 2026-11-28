@@ -33,7 +33,7 @@ class _VoicePageState extends State<VoicePage> {
               ? Strings.t('didnt_catch')
               : Strings.t('voice_saved'))));
     } else if (await c.startVoiceNote()) {
-      setState(() => _startedAt = DateTime.now());
+      if (mounted) setState(() => _startedAt = DateTime.now());
     }
   }
 
@@ -81,7 +81,9 @@ class _VoicePageState extends State<VoicePage> {
                 ? Strings.t('recording')
                 : (transcribing
                     ? Strings.t('transcribing')
-                    : (c.canSend ? Strings.t('tap_record') : c.status)),
+                    : (c.error ?? (c.status == Strings.t('mic_denied')
+                        ? c.status
+                        : (c.canSend ? Strings.t('tap_record') : c.status)))),
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           if (rec && _startedAt != null)
