@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../models/model_catalog.dart';
+import '../services/app_settings.dart';
 import '../services/download_service.dart';
 import '../services/model_manager.dart';
 import '../services/strings.dart';
@@ -136,11 +137,28 @@ class _SetupScreenState extends State<SetupScreen> {
                 color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: SwitchListTile(
+              secondary: const Icon(Icons.phone_android),
+              title: Text(Strings.t('builtin_voice')),
+              subtitle: Text(Strings.t('builtin_voice_sub')),
+              value: AppSettings.instance.builtInVoice,
+              onChanged: _busy
+                  ? null
+                  : (v) async {
+                      await AppSettings.instance.setBuiltInVoice(v);
+                      if (mounted) setState(() {});
+                    },
+            ),
+          ),
           _kindSection(Strings.t('brain'),
             ModelKind.llm,
           ),
-          _kindSection(Strings.t('ears'), ModelKind.stt),
-          _kindSection(Strings.t('voice'), ModelKind.tts),
+          if (!AppSettings.instance.builtInVoice) ...[
+            _kindSection(Strings.t('ears'), ModelKind.stt),
+            _kindSection(Strings.t('voice'), ModelKind.tts),
+          ],
           _kindSection(Strings.t('avatar'), ModelKind.avatar,
               trailing: TextButton.icon(
                 onPressed: _busy ? null : _pickCustomGlb,

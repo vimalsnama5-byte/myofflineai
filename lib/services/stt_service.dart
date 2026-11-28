@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:record/record.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+import 'package:speech_to_text/speech_to_text.dart';
 
 import 'model_manager.dart';
 
@@ -27,15 +28,167 @@ class SttService {
   void Function()? onSilenceTimeout;
   void Function(double level)? onLevel;
 
-  bool get isListening => _micSub != null;
+  bool get isListening => _deviceMode ? _deviceActive : _micSub != null;
 
   static const _silenceLimitMs = 1400;
   static const _sampleRate = 16000;
+
+  // ---- phone (built-in) speech recognition --------------------------------
+
+  /// True when the phone's own recognizer is used instead of a model.
+  bool _deviceMode = false;
+  bool get usesDevice => _deviceMode;
+  final SpeechToText _device = SpeechToText();
+  bool _deviceInit = false;
+  String _deviceLocale = 'en_IN';
+  bool _deviceActive = false; // a take is in progress (may span sessions)
+  final _deviceDone = <String>[]; // final text of finished sessions
+  String _devicePartial = '';
+  Completer<void>? _deviceFinal;
+
+  /// Android locale ids per app language (underscore form).
+  static String deviceLocaleFor(String code) => switch (code) {
+        'en' => 'en_IN',
+        'zh' => 'zh_CN',
+        'es' => 'es_ES',
+        'fr' => 'fr_FR',
+        'de' => 'de_DE',
+        'pt' => 'pt_BR',
+        'ru' => 'ru_RU',
+        'id' => 'id_ID',
+        'ar' => 'ar_SA',
+        'ur' => 'ur_PK',
+        _ => '${code}_IN', // Indian languages
+      };
+
+  /// Switches to the phone's built-in speech recognizer for [languageCode]
+  /// and frees any loaded model.
+  Future<void> useDevice(String languageCode) async {
+    await cancel();
+    _recognizer?.free();
+    _recognizer = null;
+    _deviceMode = true;
+    _deviceLocale = deviceLocaleFor(languageCode);
+  }
+
+  Future<bool> _ensureDeviceInit() async {
+    if (_deviceInit) return true;
+    _deviceInit = await _device.initialize(
+      onStatus: _onDeviceStatus,
+      onError: (e) {
+        // "no match"/"speech timeout" just end the session.
+        _deviceFinal?.complete();
+        _deviceFinal = null;
+        if (_deviceActive && _autoStop) onSilenceTimeout?.call();
+      },
+    );
+    return _deviceInit;
+  }
+
+  void _onDeviceStatus(String status) {
+    if (status != SpeechToText.doneStatus &&
+        status != SpeechToText.notListeningStatus) {
+      return;
+    }
+    if (status == SpeechToText.doneStatus) {
+      _deviceFinal?.complete();
+      _deviceFinal = null;
+    }
+    if (!_deviceActive || status != SpeechToText.doneStatus) return;
+    final heard = _sessionHeard;
+    _commitPartial();
+    if (_autoStop) {
+      // The recognizer ended the utterance on silence — same as our VAD.
+      onSilenceTimeout?.call();
+    } else {
+      // Long dictation (voice notes): Android stops after a pause, so
+      // keep listening until the user presses stop — but not forever if
+      // the recognizer keeps ending with nothing (e.g. language missing).
+      _emptyRestarts = heard ? 0 : _emptyRestarts + 1;
+      if (_emptyRestarts <= 4) unawaited(_listenDevice());
+    }
+  }
+
+  int _emptyRestarts = 0;
+  bool _sessionHeard = false;
+
+  void _commitPartial() {
+    final t = _devicePartial.trim();
+    if (t.isNotEmpty) _deviceDone.add(t);
+    _devicePartial = '';
+  }
+
+  Future<void> _listenDevice() async {
+    if (!_deviceActive) return;
+    _deviceFinal = Completer<void>();
+    _sessionHeard = false;
+    await _device.listen(
+      onResult: (r) {
+        _devicePartial = r.recognizedWords;
+        if (r.recognizedWords.trim().isNotEmpty) _sessionHeard = true;
+        if (r.finalResult) {
+          _commitPartial();
+          _deviceFinal?.complete();
+          _deviceFinal = null;
+        }
+      },
+      onSoundLevelChange: (db) =>
+          onLevel?.call(((db + 2) / 12).clamp(0.0, 1.0).toDouble()),
+      listenOptions: SpeechListenOptions(
+        listenMode: ListenMode.dictation,
+        partialResults: true,
+        cancelOnError: false,
+        localeId: _deviceLocale,
+        pauseFor: Duration(seconds: _autoStop ? 3 : 20),
+        listenFor: Duration(minutes: _autoStop ? 1 : 5),
+      ),
+    );
+  }
+
+  Future<bool> _startDevice() async {
+    if (!await _ensureDeviceInit()) return false;
+    _deviceDone.clear();
+    _devicePartial = '';
+    _emptyRestarts = 0;
+    _deviceActive = true;
+    try {
+      await _listenDevice();
+    } catch (_) {
+      _deviceActive = false;
+      rethrow;
+    }
+    return true;
+  }
+
+  Future<String> _stopDevice() async {
+    final wasActive = _deviceActive;
+    _deviceActive = false;
+    if (wasActive && _device.isListening) {
+      final pending = _deviceFinal;
+      await _device.stop();
+      // Give the recognizer a moment to deliver its final result.
+      if (pending != null) {
+        await Future.any([
+          pending.future,
+          Future<void>.delayed(const Duration(milliseconds: 1500)),
+        ]);
+      }
+    }
+    _commitPartial();
+    final text = _deviceDone.join(' ').trim();
+    _deviceDone.clear();
+    return text;
+  }
 
   /// [language] is a Whisper language code ('en', 'ta', 'hi', 'zh', …);
   /// empty string lets Whisper auto-detect. Ignored by .en models and by
   /// NeMo-CTC models (IndicConformer — language baked into the weights).
   Future<void> loadModel(Directory modelDir, {String language = 'en'}) async {
+    if (_deviceMode) {
+      await _device.cancel();
+      _deviceActive = false;
+      _deviceMode = false;
+    }
     final encoder = await ModelManager.instance
         .findFile(modelDir, r'encoder.*\.onnx$');
     final decoder = await ModelManager.instance
@@ -89,6 +242,10 @@ class SttService {
   /// [autoStop] ends the take after trailing silence (chat); voice notes
   /// pass false and stop explicitly.
   Future<bool> startListening({bool autoStop = true}) async {
+    if (_deviceMode) {
+      _autoStop = autoStop;
+      return _startDevice();
+    }
     final recognizer = _recognizer;
     if (recognizer == null) throw StateError('STT model not loaded');
     _recorder ??= AudioRecorder();
@@ -148,6 +305,7 @@ class SttService {
   static const _nemoSegmentSamples = _sampleRate * 120;
 
   Future<String> stopAndTranscribe() async {
+    if (_deviceMode) return _stopDevice();
     await _micSub?.cancel();
     _micSub = null;
     await _recorder?.stop();
@@ -185,6 +343,12 @@ class SttService {
   }
 
   Future<void> cancel() async {
+    if (_deviceActive) {
+      _deviceActive = false;
+      _deviceDone.clear();
+      _devicePartial = '';
+      await _device.cancel();
+    }
     await _micSub?.cancel();
     _micSub = null;
     await _recorder?.stop();

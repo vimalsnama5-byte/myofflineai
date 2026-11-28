@@ -189,7 +189,6 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> _loadStt() async {
     log('Loading STT');
-    await _matchSttToLanguage(_language);
     stt.onSilenceTimeout = () {
       if (state == AssistantState.listening && !recordingNote) {
         unawaited(finishListening());
@@ -199,9 +198,21 @@ class AssistantController extends ChangeNotifier {
       micLevel = level;
       notifyListeners();
     };
+    await _configureStt(_language);
+  }
+
+  /// Phone recognizer when the built-in voice is on, otherwise the best
+  /// downloaded model for [code].
+  Future<void> _configureStt(String code, {bool languageChanged = false}) async {
+    if (_settings.builtInVoice) {
+      await stt.useDevice(code);
+      log('Speech input -> phone recognizer (${SttService.deviceLocaleFor(code)})');
+      return;
+    }
+    await _matchSttToLanguage(code, force: languageChanged);
     await stt.loadModel(await _installDirFor(ModelKind.stt),
-        language: AppLanguages.byCode(_language).whisper);
-    log('STT ready (lang=$_language)');
+        language: AppLanguages.byCode(code).whisper);
+    log('STT ready (lang=$code)');
   }
 
   // ---- preferences ---------------------------------------------------------
@@ -237,10 +248,8 @@ class AssistantController extends ChangeNotifier {
     recordingNote = false;
     await interrupt();
 
-    await _matchSttToLanguage(code);
     try {
-      await stt.loadModel(await _installDirFor(ModelKind.stt),
-          language: AppLanguages.byCode(code).whisper);
+      await _configureStt(code, languageChanged: true);
     } catch (e) {
       log('STT reload failed: $e');
     }
@@ -254,9 +263,18 @@ class AssistantController extends ChangeNotifier {
   /// Whisper (English-only for English, multilingual for the rest). An
   /// IndicConformer model only understands its own language, so it is
   /// swapped out when the language changes.
-  Future<void> _matchSttToLanguage(String code) async {
+  Future<void> _matchSttToLanguage(String code, {bool force = false}) async {
     final mm = ModelManager.instance;
     final sel = await mm.activeSpec(ModelKind.stt);
+    // Keep a recogniser the user picked as long as it understands [code];
+    // a language change ([force]) re-picks the best one.
+    if (!force &&
+        sel != null &&
+        (sel.id == 'indic-$code' ||
+            sel.id == 'whisper-tiny-multi' ||
+            (sel.id == 'whisper-tiny-en' && code == 'en'))) {
+      return;
+    }
     final prefs = [
       'indic-$code',
       if (code == 'en') 'whisper-tiny-en',
@@ -323,9 +341,20 @@ class AssistantController extends ChangeNotifier {
     }
   }
 
-  /// Re-picks the voice after the voice preference changes.
+  /// Re-picks speech input + output after the built-in voice preference
+  /// changes. Turning it off needs a downloaded speech model; if none is
+  /// installed the assistant reports it (Settings → Ears to download).
   Future<void> refreshVoice() async {
+    if (recordingNote) {
+      await stt.cancel();
+      recordingNote = false;
+    }
     await interrupt();
+    try {
+      await _configureStt(_language);
+    } catch (e) {
+      log('Speech input unavailable: $e');
+    }
     await _configureVoice(_language);
     notifyListeners();
   }
@@ -580,6 +609,7 @@ class AssistantController extends ChangeNotifier {
         history: history,
         userText: userText,
         context: context,
+        language: _language,
       )) {
         buf.write(delta);
         partialReply = buf.toString();

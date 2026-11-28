@@ -10,9 +10,16 @@ class AppSettings extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   bool showAvatar = false;
 
-  /// Speak with the phone's own voices even when a downloaded voice
-  /// exists for the language.
-  bool preferDeviceVoice = false;
+  /// Use the phone's built-in speech recognition (input) and voices
+  /// (output) instead of downloaded STT/TTS models. When on, the
+  /// downloadable Ears/Voice model options are hidden.
+  bool builtInVoice = false;
+
+  /// Back-compat alias (older builds only switched the output voice).
+  bool get preferDeviceVoice => builtInVoice;
+
+  /// Animated vector background behind every page.
+  bool animatedBackground = true;
 
   /// '2d' = drawn Papagayo avatar (default), '3d' = downloaded GLB/VRM.
   String avatarStyle = '2d';
@@ -39,7 +46,11 @@ class AppSettings extends ChangeNotifier {
     };
     showAvatar = (await _m.getPref('showAvatar')) == '1';
     avatarStyle = (await _m.getPref('avatarStyle')) == '3d' ? '3d' : '2d';
-    preferDeviceVoice = (await _m.getPref('preferDeviceVoice')) == '1';
+    final builtIn = await _m.getPref('builtInVoice');
+    builtInVoice = builtIn != null
+        ? builtIn == '1'
+        : (await _m.getPref('preferDeviceVoice')) == '1';
+    animatedBackground = (await _m.getPref('animatedBackground')) != '0';
     useKnowledge = (await _m.getPref('useKnowledge')) != '0';
     avatarZoom =
         double.tryParse(await _m.getPref('avatarZoom') ?? '') ?? 1.0;
@@ -61,9 +72,15 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setPreferDeviceVoice(bool v) async {
-    preferDeviceVoice = v;
-    await _m.setPref('preferDeviceVoice', v ? '1' : '0');
+  Future<void> setBuiltInVoice(bool v) async {
+    builtInVoice = v;
+    await _m.setPref('builtInVoice', v ? '1' : '0');
+    notifyListeners();
+  }
+
+  Future<void> setAnimatedBackground(bool v) async {
+    animatedBackground = v;
+    await _m.setPref('animatedBackground', v ? '1' : '0');
     notifyListeners();
   }
 

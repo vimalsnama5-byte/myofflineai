@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:file_picker/file_picker.dart';
@@ -215,7 +216,17 @@ class _ChatPageState extends State<ChatPage> {
               // tall phones or a wall on tablets / landscape.
               height: (MediaQuery.sizeOf(context).height * 0.30)
                   .clamp(190.0, 340.0),
-              child: _avatarArea(),
+              // Bottom 10% fades out so the avatar melts into the chat.
+              child: ShaderMask(
+                blendMode: ui.BlendMode.dstIn,
+                shaderCallback: (rect) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.white, Colors.white, Colors.transparent],
+                  stops: [0.0, 0.9, 1.0],
+                ).createShader(rect),
+                child: _avatarArea(),
+              ),
             ),
           if (c.state == AssistantState.initializing ||
               c.state == AssistantState.error ||

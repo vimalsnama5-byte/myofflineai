@@ -14,6 +14,7 @@ import 'services/app_settings.dart';
 import 'services/memory_service.dart';
 import 'services/model_manager.dart';
 import 'services/strings.dart';
+import 'ui/animated_backdrop.dart';
 import 'ui/app_shell.dart';
 import 'ui/crash_screen.dart';
 import 'ui/setup_screen.dart';
@@ -42,11 +43,18 @@ ThemeData _theme(Brightness b) {
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
-    scaffoldBackgroundColor:
-        b == Brightness.light ? _ivorySurface : scheme.surface,
+    // Transparent: every page paints the shared animated backdrop
+    // (ui/animated_backdrop.dart) behind its scaffold.
+    scaffoldBackgroundColor: Colors.transparent,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: BackdropPageTransitionsBuilder(),
+      TargetPlatform.iOS: BackdropPageTransitionsBuilder(),
+      TargetPlatform.windows: BackdropPageTransitionsBuilder(),
+      TargetPlatform.linux: BackdropPageTransitionsBuilder(),
+      TargetPlatform.macOS: BackdropPageTransitionsBuilder(),
+    }),
     appBarTheme: AppBarTheme(
-      backgroundColor:
-          b == Brightness.light ? _ivorySurface : scheme.surface,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: TextStyle(
           fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface),

@@ -28,8 +28,14 @@ class LlmService {
     String now = '',
     List<String> memories = const [],
   }) {
-    final b = StringBuffer(
-        'You are Packet, a private on-device personal assistant. '
+    final b = StringBuffer();
+    if (language != 'en') {
+      // First in the prompt: small models weight the start most.
+      final l = AppLanguages.byCode(language);
+      b.write('IMPORTANT: Always reply only in ${l.name} (${l.nativeName}), '
+          'even if earlier messages are in English. ');
+    }
+    b.write('You are Packet, a private on-device personal assistant. '
         'You run fully offline. ');
     if (now.isNotEmpty) {
       b.write('The current date and time in India is $now. '
@@ -85,12 +91,19 @@ class LlmService {
     required List<(String, String)> history,
     required String userText,
     String? context,
+    String language = 'en',
     int maxTokens = 768,
   }) {
-    final turn = context == null || context.isEmpty
+    var turn = context == null || context.isEmpty
         ? userText
         : 'Relevant information from my notes and documents:\n$context\n\n'
             'Using it only if relevant, answer: $userText';
+    if (language != 'en') {
+      // Tiny models ignore the system prompt's language rule once the
+      // history is in English; a reminder on the latest turn sticks.
+      final l = AppLanguages.byCode(language);
+      turn = '$turn\n\n(Reply only in ${l.name} — ${l.nativeName}.)';
+    }
     // Keep the newest history that fits the budget.
     var used = system.length + turn.length;
     final kept = <(String, String)>[];

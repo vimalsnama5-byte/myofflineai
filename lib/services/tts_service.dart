@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
+import '../models/app_language.dart';
 import 'model_manager.dart';
 
 /// Result of a TTS synthesis: playable WAV plus the raw PCM used to
@@ -131,6 +132,10 @@ class TtsService {
     if (tokens == null) {
       throw StateError('TTS tokens.txt missing and cannot be generated');
     }
+    if (dataDir == null) {
+      throw StateError('TTS espeak-ng-data missing — re-download the voice');
+    }
+    await _ensurePiperMetadata(modelDir, model);
     _tts?.free();
     engine = TtsEngine.piper;
     _tts = sherpa.OfflineTts(
@@ -139,7 +144,7 @@ class TtsService {
           vits: sherpa.OfflineTtsVitsModelConfig(
             model: model.path,
             tokens: tokens.path,
-            dataDir: dataDir?.path ?? '',
+            dataDir: dataDir.path,
           ),
           numThreads: 2,
           debug: false,
@@ -290,6 +295,121 @@ class TtsService {
   }
 
   Future<void> stop() => _player.stop();
+
+  /// Official rhasspy (and community) Piper .onnx files carry no
+  /// sherpa-onnx metadata. Without `comment=piper` + the espeak `voice`,
+  /// sherpa can't pick the espeak phonemizer and the voice fails to
+  /// load or speaks garbage. ONNX files are protobuf `ModelProto`
+  /// messages, so `metadata_props` (field 14) entries can simply be
+  /// appended to the end of the file — exactly how the sherpa mirrors
+  /// were made. Done once per install (marker file).
+  ///
+  /// `language` must be non-empty: sherpa reads it as a required field and
+  /// calls exit() (silently killing the app) when it is missing or empty.
+  Future<void> _ensurePiperMetadata(Directory modelDir, File model) async {
+    final marker = File(p.join(modelDir.path, '.sherpa_meta'));
+    final state = await marker.exists() ? await marker.readAsString() : '';
+    if (state == 'present' || state == 'v2') return;
+    if (state == 'patched') {
+      // Patched by an earlier build that could leave `language` empty —
+      // append a fixed entry (ONNX Runtime keeps the last duplicate key).
+      final cfg = await _piperConfig(modelDir);
+      await model.writeAsBytes(
+          _metaBytes({'language': _languageName(cfg)}),
+          mode: FileMode.append,
+          flush: true);
+      await marker.writeAsString('v2');
+      return;
+    }
+    // Already has it (sherpa mirror)? The props sit at the file's end.
+    final raf = await model.open();
+    List<int> tail;
+    try {
+      final len = await raf.length();
+      final n = min(len, 4096);
+      await raf.setPosition(len - n);
+      tail = await raf.read(n);
+    } finally {
+      await raf.close();
+    }
+    final tailStr = latin1.decode(tail, allowInvalid: true);
+    if (tailStr.contains('has_espeak') && tailStr.contains('comment')) {
+      await marker.writeAsString('present');
+      return;
+    }
+    final cfg = await _piperConfig(modelDir);
+    if (cfg == null) return; // not a Piper voice
+    final espeak = (cfg['espeak'] as Map?)?['voice'] as String?;
+    if (espeak == null || espeak.isEmpty) return;
+    final meta = <String, String>{
+      'model_type': 'vits',
+      'comment': 'piper',
+      'language': _languageName(cfg),
+      'voice': espeak,
+      'has_espeak': '1',
+      'n_speakers': '${cfg['num_speakers'] ?? 1}',
+      'sample_rate': '${(cfg['audio'] as Map?)?['sample_rate'] ?? 22050}',
+    };
+    await model.writeAsBytes(_metaBytes(meta),
+        mode: FileMode.append, flush: true);
+    await marker.writeAsString('v2');
+  }
+
+  Future<Map<String, dynamic>?> _piperConfig(Directory modelDir) async {
+    final f = await ModelManager.instance.findFile(modelDir, r'\.onnx\.json$');
+    if (f == null) return null;
+    try {
+      return jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// English language name for sherpa's required `language` field. Some
+  /// community voices (e.g. Tamil Rasa) omit `name_english`.
+  static String _languageName(Map<String, dynamic>? cfg) {
+    final lang = cfg?['language'] as Map?;
+    final english = lang?['name_english'] as String?;
+    if (english != null && english.trim().isNotEmpty) return english;
+    final code = ((lang?['code'] as String?) ??
+            ((cfg?['espeak'] as Map?)?['voice'] as String?) ??
+            '')
+        .split(RegExp('[-_]'))
+        .first;
+    if (AppLanguages.isSupported(code)) return AppLanguages.byCode(code).name;
+    return code.isEmpty ? 'Unknown' : code;
+  }
+
+  /// ModelProto.metadata_props (field 14) entries, ready to append.
+  static List<int> _metaBytes(Map<String, String> meta) {
+    final out = BytesBuilder();
+    for (final e in meta.entries) {
+      final entry = BytesBuilder()
+        ..add(_pbString(1, e.key))
+        ..add(_pbString(2, e.value));
+      final bytes = entry.toBytes();
+      out
+        ..addByte((14 << 3) | 2) // length-delimited field 14
+        ..add(_varint(bytes.length))
+        ..add(bytes);
+    }
+    return out.toBytes();
+  }
+
+  static List<int> _pbString(int field, String value) {
+    final b = utf8.encode(value);
+    return [(field << 3) | 2, ..._varint(b.length), ...b];
+  }
+
+  static List<int> _varint(int v) {
+    final out = <int>[];
+    while (v >= 0x80) {
+      out.add((v & 0x7f) | 0x80);
+      v >>= 7;
+    }
+    out.add(v);
+    return out;
+  }
 
   /// Builds a sherpa `tokens.txt` (`<token> <id>` per line) from the
   /// `phoneme_id_map` inside the Piper model's `.onnx.json` sidecar.

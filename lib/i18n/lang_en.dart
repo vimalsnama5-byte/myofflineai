@@ -196,4 +196,32 @@ const Map<String, String> kStringsEn = {
   'avatar_shift_ud': 'Move up / down',
   'avatar_shift_lr': 'Move left / right',
   'reset': 'Reset',
+  'builtin_voice': 'Built-in voice input & output',
+  'builtin_voice_sub':
+      "Use your phone's own speech recognition and voices — no Ears/Voice download needed",
+  'builtin_voice_note':
+      "Ears and Voice use your phone's built-in speech. Turn off built-in voice to pick downloaded models.",
+  'animated_bg': 'Animated background',
+  'animated_bg_sub': 'Soft moving shapes behind every page',
+  'model_brain': 'Brain',
+  'model_ears': 'Ears',
+  'model_speech': 'Speech',
+  'model_avatar': 'Avatar',
+  'phone_builtin': 'Phone built-in',
+  'none_selected': 'None selected',
+  'search_models': 'Search models',
+  'filter_all': 'All',
+  'filter_downloaded': 'Downloaded',
+  'filter_small': 'Small (< 500 MB)',
+  'filter_large': 'Large',
+  'filter_my_lang': 'My language',
+  'no_models_match': 'No models match this filter.',
+  'active': 'Active',
+  'use': 'Use',
+  'delete_model_q': 'Delete this model from the phone?',
+  'voice_other_lang':
+      'This voice speaks another language — it is used when you switch to that language.',
+  'avatar_models_3d': '3D avatar models',
+  'stt_missing_turn_on':
+      'No speech model downloaded — download one below or turn built-in voice back on.',
 };

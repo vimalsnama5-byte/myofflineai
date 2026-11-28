@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/model_catalog.dart';
+import 'app_settings.dart';
 
 /// Tracks where downloaded models live and which spec is selected per kind.
 ///
@@ -103,7 +104,10 @@ class ModelManager {
 
   /// Kinds the assistant can't run without. The avatar is optional, and
   /// so is a downloaded voice: the phone's own voices are the fallback.
-  static const requiredKinds = [ModelKind.llm, ModelKind.stt];
+  /// With the built-in (phone) voice on, no speech model is needed.
+  static List<ModelKind> get requiredKinds => AppSettings.instance.builtInVoice
+      ? const [ModelKind.llm]
+      : const [ModelKind.llm, ModelKind.stt];
 
   Future<bool> get allInstalled async {
     for (final kind in requiredKinds) {

@@ -46,6 +46,10 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
+        <!-- Phone speech recognizer (built-in voice input) on Android 11+. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
         <!-- "Report response" opens the user's mail app. -->
         <intent>
             <action android:name="android.intent.action.SENDTO"/>

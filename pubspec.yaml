@@ -51,6 +51,7 @@ dependencies:
   xml: 7.0.1
   characters: ^1.4.1
   flutter_tts: ^4.2.5
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:
