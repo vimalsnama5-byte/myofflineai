@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../models/app_language.dart';
 import '../models/model_catalog.dart';
+import '../services/app_info.dart';
 import '../services/app_settings.dart';
 import '../services/assistant_controller.dart';
 import '../services/model_manager.dart';
@@ -324,7 +325,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              Strings.t('about'),
+              '${AppInfo.name} ${AppInfo.version}\n\n${Strings.t('about')}',
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
             ),
           ),
