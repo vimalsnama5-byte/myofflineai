@@ -42,7 +42,12 @@ provider's privacy policy.
 
 ## Internet use
 
-The app uses the internet **only to download AI model files** (the language
+When you open the online model catalog, the app requests a public model list
+from OpenRouter (`openrouter.ai`). Name, provider and size filters run on
+your phone. No chat content, search terms or API keys are sent. As with a
+model download, the service receives your IP address.
+
+The app also uses the internet to download AI model files (the language
 model, speech recognition, voices and optional 3D avatars) when you choose to
 download them. These files come from public hosting services:
 

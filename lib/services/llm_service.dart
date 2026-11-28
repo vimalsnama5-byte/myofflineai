@@ -42,10 +42,6 @@ class LlmService {
       _ => 'Answer clearly and helpfully in a short paragraph. ',
     });
     b.write('Use plain text; simple "-" bullet lists are fine; no tables. ');
-    if (language != 'en') {
-      final l = AppLanguages.byCode(language);
-      b.write('Always reply in ${l.name} (${l.nativeName}). ');
-    }
     if (customInstructions.trim().isNotEmpty) {
       b.write('User preferences: ${customInstructions.trim()} ');
     }
@@ -57,6 +53,10 @@ class LlmService {
       b.write('Use these facts when relevant; never say you cannot '
           'remember them. ');
     }
+    final l = AppLanguages.byCode(language);
+    b.write('Write your answer in ${l.name} (${l.nativeName}), even if '
+        'previous messages used another language. Keep words in the target '
+        'language when giving language-learning examples.');
     return b.toString();
   }
 

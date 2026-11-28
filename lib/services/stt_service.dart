@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:record/record.dart';
+import 'package:flutter/services.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import 'model_manager.dart';
+import 'phone_capture.dart';
 
 /// Offline speech-to-text over sherpa-onnx Whisper + `record` mic capture.
 ///
@@ -23,11 +25,45 @@ class SttService {
   // Silence detection state.
   double _noiseFloor = 0.008;
   double _silenceMs = 0;
+  double _voicedMs = 0;
   bool _heardSpeech = false;
   void Function()? onSilenceTimeout;
   void Function(double level)? onLevel;
 
-  bool get isListening => _micSub != null;
+  static const _phone = MethodChannel('packet/on_device_stt');
+  Future<String>? _phoneResult;
+  PhoneCapture? _capture;
+  Object? _phoneError;
+  bool get isListening => _micSub != null || _phoneResult != null;
+
+  Future<bool> get systemAvailable async => Platform.isAndroid &&
+      (await _phone.invokeMethod<bool>('available') ?? false);
+
+  Future<bool> startSystem(String locale) async {
+    _recorder ??= AudioRecorder();
+    if (!await _recorder!.hasPermission()) return false;
+    _phoneError = null;
+    final capture = _capture = PhoneCapture();
+    final result = capture.run(locale, (language) async {
+      try {
+        return await _phone.invokeMethod<String>('listen', language) ?? '';
+      } on PlatformException catch (e) {
+        throw PhoneInputFailure(e.message ?? e.code,
+            e.details is int ? e.details as int : null);
+      }
+    }).then(
+      (text) => text,
+      onError: (Object e) {
+        if (identical(_capture, capture)) _phoneError = e;
+        return '';
+      },
+    );
+    _phoneResult = result;
+    unawaited(result.then((_) => Timer.run(() {
+      if (identical(result, _phoneResult)) onSilenceTimeout?.call();
+    })));
+    return true;
+  }
 
   static const _silenceLimitMs = 1400;
   static const _sampleRate = 16000;
@@ -97,6 +133,8 @@ class SttService {
     _autoStop = autoStop;
     _pending.clear();
     _silenceMs = 0;
+    _voicedMs = 0;
+    _noiseFloor = 0.008;
     _heardSpeech = false;
 
     final audioStream = await _recorder!.startStream(
@@ -127,7 +165,9 @@ class SttService {
 
     final ms = chunk.length / 2 / _sampleRate * 1000;
     if (rms > _noiseFloor * 2.5) {
-      _heardSpeech = true;
+      // A mic-open click alone must not arm the trailing-silence timer.
+      _voicedMs += ms;
+      if (_voicedMs >= 100) _heardSpeech = true;
       _silenceMs = 0;
     } else if (_heardSpeech) {
       _silenceMs += ms;
@@ -137,6 +177,7 @@ class SttService {
         onSilenceTimeout?.call();
       }
     } else {
+      _voicedMs = 0;
       // Adapt the noise floor slowly while no speech is present.
       _noiseFloor = _noiseFloor * 0.98 + rms * 0.02;
     }
@@ -148,6 +189,26 @@ class SttService {
   static const _nemoSegmentSamples = _sampleRate * 120;
 
   Future<String> stopAndTranscribe() async {
+    final phone = _phoneResult;
+    if (phone != null) {
+      _capture?.stop();
+      try {
+        await _phone.invokeMethod<void>('stop');
+        final text = await phone.timeout(const Duration(seconds: 5),
+            onTimeout: () async {
+          await _phone.invokeMethod<void>('cancel');
+          throw const PhoneInputFailure('Phone recognition did not finish.');
+        });
+        final error = _phoneError;
+        if (error != null) throw error;
+        return text;
+      } finally {
+        if (identical(phone, _phoneResult)) {
+          _phoneResult = null;
+          _capture = null;
+        }
+      }
+    }
     await _micSub?.cancel();
     _micSub = null;
     await _recorder?.stop();
@@ -185,6 +246,12 @@ class SttService {
   }
 
   Future<void> cancel() async {
+    if (_phoneResult != null) {
+      _capture?.stop();
+      _capture = null;
+      _phoneResult = null;
+      await _phone.invokeMethod<void>('cancel');
+    }
     await _micSub?.cancel();
     _micSub = null;
     await _recorder?.stop();

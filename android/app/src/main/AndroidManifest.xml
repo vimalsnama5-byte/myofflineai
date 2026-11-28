@@ -41,6 +41,9 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
         <!-- Phone text-to-speech engines (Google voices for Indian
              languages) must be visible to the app on Android 11+. -->
         <intent>

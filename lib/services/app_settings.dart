@@ -12,7 +12,8 @@ class AppSettings extends ChangeNotifier {
 
   /// Speak with the phone's own voices even when a downloaded voice
   /// exists for the language.
-  bool preferDeviceVoice = false;
+  bool preferDeviceVoice = true;
+  bool preferDeviceInput = true;
 
   /// '2d' = drawn Papagayo avatar (default), '3d' = downloaded GLB/VRM.
   String avatarStyle = '2d';
@@ -39,7 +40,8 @@ class AppSettings extends ChangeNotifier {
     };
     showAvatar = (await _m.getPref('showAvatar')) == '1';
     avatarStyle = (await _m.getPref('avatarStyle')) == '3d' ? '3d' : '2d';
-    preferDeviceVoice = (await _m.getPref('preferDeviceVoice')) == '1';
+    preferDeviceVoice = (await _m.getPref('preferDeviceVoice')) != '0';
+    preferDeviceInput = (await _m.getPref('preferDeviceInput')) != '0';
     useKnowledge = (await _m.getPref('useKnowledge')) != '0';
     avatarZoom =
         double.tryParse(await _m.getPref('avatarZoom') ?? '') ?? 1.0;
@@ -64,6 +66,12 @@ class AppSettings extends ChangeNotifier {
   Future<void> setPreferDeviceVoice(bool v) async {
     preferDeviceVoice = v;
     await _m.setPref('preferDeviceVoice', v ? '1' : '0');
+    notifyListeners();
+  }
+
+  Future<void> setPreferDeviceInput(bool v) async {
+    preferDeviceInput = v;
+    await _m.setPref('preferDeviceInput', v ? '1' : '0');
     notifyListeners();
   }
 

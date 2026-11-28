@@ -10,12 +10,14 @@ import '../i18n/lang_de.dart';
 import '../i18n/lang_en.dart';
 import '../i18n/lang_es.dart';
 import '../i18n/lang_fr.dart';
+import '../i18n/lang_gu.dart';
 import '../i18n/lang_hi.dart';
 import '../i18n/lang_id.dart';
 import '../i18n/lang_kn.dart';
 import '../i18n/lang_ml.dart';
 import '../i18n/lang_mr.dart';
 import '../i18n/lang_pt.dart';
+import '../i18n/lang_pa.dart';
 import '../i18n/lang_ru.dart';
 import '../i18n/lang_ta.dart';
 import '../i18n/lang_te.dart';
@@ -37,6 +39,8 @@ class Strings {
     'en': kStringsEn,
     'ta': kStringsTa,
     'hi': kStringsHi,
+    'gu': kStringsGu,
+    'pa': kStringsPa,
     'ml': kStringsMl,
     'te': kStringsTe,
     'kn': kStringsKn,

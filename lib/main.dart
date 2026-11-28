@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import 'package:thermion_flutter/thermion_flutter.dart'
     show
@@ -14,6 +15,7 @@ import 'services/app_settings.dart';
 import 'services/memory_service.dart';
 import 'services/model_manager.dart';
 import 'services/strings.dart';
+import 'models/app_language.dart';
 import 'ui/app_shell.dart';
 import 'ui/crash_screen.dart';
 import 'ui/setup_screen.dart';
@@ -95,6 +97,9 @@ class _PacketAiAppState extends State<PacketAiApp> {
       listenable: AppSettings.instance,
       builder: (context, _) => MaterialApp(
         title: 'Packet AI',
+        locale: Locale(Strings.lang),
+        supportedLocales: AppLanguages.all.map((l) => Locale(l.code)),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         debugShowCheckedModeBanner: false,
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),

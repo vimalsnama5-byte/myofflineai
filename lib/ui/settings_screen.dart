@@ -1,4 +1,3 @@
-import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
 
 import '../models/app_language.dart';
@@ -9,6 +8,7 @@ import '../services/model_manager.dart';
 import '../services/strings.dart';
 import 'avatar_view_page.dart';
 import 'setup_screen.dart';
+import 'language_page.dart';
 
 /// Settings tab: appearance, language, assistant behaviour, models, data.
 class SettingsPage extends StatefulWidget {
@@ -78,31 +78,6 @@ class _SettingsPageState extends State<SettingsPage> {
     } else {
       await c.reloadModels();
     }
-  }
-
-  /// Per-language voice/STT readiness note under the language picker:
-  /// no voice exists / none downloaded / multilingual Whisper needed.
-  Widget _languageHint(ColorScheme scheme) {
-    final parts = <String>[];
-    if (AppLanguages.voices(c.language).isEmpty) {
-      parts.add(Strings.t('no_offline_voice'));
-    } else {
-      final selSpec = specsFor(ModelKind.tts)
-          .where((s) => s.id == _sel[ModelKind.tts])
-          .firstOrNull;
-      if (selSpec?.lang != c.language) {
-        parts.add(Strings.t('voice_not_downloaded'));
-      }
-    }
-    if (c.language != 'en' && _sel[ModelKind.stt] == 'whisper-tiny-en') {
-      parts.add(Strings.t('stt_needs_multi'));
-    }
-    if (parts.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Text(parts.join(' '),
-          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-    );
   }
 
   void _snack(String msg) {
@@ -186,33 +161,17 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => AvatarViewPage(controller: c))),
           ),
-          _header(Strings.t('language')),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: DropdownButton<String>(
-              value: AppLanguages.isSupported(c.language) ? c.language : 'en',
-              isExpanded: true,
-              underline: const SizedBox(),
-              items: [
-                for (final l in AppLanguages.all)
-                  DropdownMenuItem(
-                    value: l.code,
-                    child: Text(
-                      AppLanguages.voices(l.code).isEmpty
-                          ? '${l.nativeName} — ${l.name}  ·  ${Strings.t('text_only')}'
-                          : '${l.nativeName} — ${l.name}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (v) async {
-                if (v == null) return;
-                await c.setLanguage(v);
-                await _load();
-              },
-            ),
+          ListTile(
+            leading: const Icon(Icons.translate),
+            title: Text(Strings.t('language')),
+            subtitle: Text(AppLanguages.byCode(c.language).nativeName),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => LanguagePage(controller: c)));
+              if (mounted) await _load();
+            },
           ),
-          _languageHint(scheme),
           _header(Strings.t('assistant')),
           ListTile(
             title: Text(Strings.t('response_style')),
@@ -254,42 +213,6 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: Text(Strings.t('voice_replies_sub')),
             value: c.voiceOutput,
             onChanged: c.setVoiceOutput,
-          ),
-          SwitchListTile(
-            title: Text(Strings.t('phone_voice')),
-            subtitle: Text(Strings.t('phone_voice_sub')),
-            value: s.preferDeviceVoice,
-            onChanged: (v) async {
-              await s.setPreferDeviceVoice(v);
-              await c.refreshVoice();
-            },
-          ),
-          ListTile(
-            leading: Icon(
-                c.deviceVoiceMissing
-                    ? Icons.warning_amber_rounded
-                    : Icons.record_voice_over_outlined,
-                color: c.deviceVoiceMissing
-                    ? Theme.of(context).colorScheme.error
-                    : null),
-            title: Text(Strings.t('install_voices')),
-            subtitle: Text(c.deviceVoiceMissing
-                ? Strings.t('install_voices_missing')
-                : Strings.t('install_voices_sub')),
-            trailing: const Icon(Icons.open_in_new),
-            onTap: () async {
-              // Android's text-to-speech settings: "Install voice data"
-              // lists Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali…
-              for (final action in [
-                'com.android.settings.TTS_SETTINGS',
-                'android.speech.tts.engine.INSTALL_TTS_DATA',
-              ]) {
-                try {
-                  await AndroidIntent(action: action).launch();
-                  break;
-                } catch (_) {}
-              }
-            },
           ),
           _header(Strings.t('models')),
           for (final kind in ModelKind.values)

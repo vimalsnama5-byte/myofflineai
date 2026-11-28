@@ -14,6 +14,7 @@ import 'llm_service.dart';
 import 'ist_time.dart';
 import 'memory_service.dart';
 import 'model_manager.dart';
+import 'phone_capture.dart';
 import 'stt_service.dart';
 import 'strings.dart';
 import 'tts_service.dart';
@@ -56,6 +57,7 @@ class AssistantController extends ChangeNotifier {
 
   /// True while recording a voice note (separate from chat listening).
   bool recordingNote = false;
+  bool _openingMic = false;
 
   /// Bumped whenever notes/tasks/documents change so list screens refetch
   /// only when needed (not on every mic-level tick).
@@ -174,6 +176,7 @@ class AssistantController extends ChangeNotifier {
 
   /// Reload models after a selection change in Settings (no app restart).
   Future<void> reloadModels() async {
+    _inputEpoch++;
     if (stt.isListening) await stt.cancel();
     await tts.stop();
     try {
@@ -188,20 +191,72 @@ class AssistantController extends ChangeNotifier {
           .installDir((await ModelManager.instance.selectedSpec(kind))!))!;
 
   Future<void> _loadStt() async {
+    _localSttReady = false;
     log('Loading STT');
     await _matchSttToLanguage(_language);
     stt.onSilenceTimeout = () {
       if (state == AssistantState.listening && !recordingNote) {
-        unawaited(finishListening());
+        unawaited(finishListening(automatic: true));
+      } else if (recordingNote && !taskRunning) {
+        unawaited(stopVoiceNote(automatic: true));
       }
     };
     stt.onLevel = (level) {
       micLevel = level;
       notifyListeners();
     };
+    if (!_settings.preferDeviceInput) await _ensureLocalStt();
+    log('STT ready (lang=$_language)');
+  }
+
+  bool _localSttReady = false;
+  int _inputEpoch = 0;
+
+  Future<void> _ensureLocalStt() async {
+    if (_localSttReady) return;
+    final spec = await ModelManager.instance.activeSpec(ModelKind.stt);
+    if (spec == null ||
+        (spec.id == 'whisper-tiny-en' && _language != 'en') ||
+        (spec.id.startsWith('indic-') && spec.id != 'indic-$_language')) {
+      return;
+    }
     await stt.loadModel(await _installDirFor(ModelKind.stt),
         language: AppLanguages.byCode(_language).whisper);
-    log('STT ready (lang=$_language)');
+    _localSttReady = true;
+  }
+
+  Future<bool> _startInput({bool note = false}) async {
+    if (_settings.preferDeviceInput && await stt.systemAvailable) {
+      return stt.startSystem(TtsService.localeFor(_language));
+    }
+    await _ensureLocalStt();
+    if (!_localSttReady) throw StateError(Strings.t('input_missing'));
+    return stt.startListening(autoStop: !note);
+  }
+
+  /// Null means the system engine failed before producing text and the
+  /// same mic tap is now recording with the downloaded recognizer.
+  Future<String?> _finishInput({required bool automatic, bool note = false}) async {
+    final epoch = _inputEpoch;
+    try {
+      return await stt.stopAndTranscribe();
+    } on PhoneInputFailure catch (e) {
+      log('Device STT ($language): $e');
+      if (e.androidCode == 9) throw StateError(Strings.t('mic_denied'));
+      if (!automatic || epoch != _inputEpoch) rethrow;
+      await _ensureLocalStt();
+      if (epoch != _inputEpoch) return '';
+      if (!_localSttReady) throw StateError('$e. ${Strings.t('input_missing')}');
+      if (!await stt.startListening(autoStop: !note)) {
+        throw StateError(Strings.t('mic_denied'));
+      }
+      if (epoch != _inputEpoch) {
+        await stt.cancel();
+        return '';
+      }
+      log('Device STT unavailable; listening with downloaded model');
+      return null;
+    }
   }
 
   // ---- preferences ---------------------------------------------------------
@@ -226,6 +281,8 @@ class AssistantController extends ChangeNotifier {
     _language = code;
     Strings.lang = code;
     if (isReady) status = Strings.t('ready');
+    _settings.refresh();
+    notifyListeners();
     await _m.setPref('language', code);
     log('Language -> $code');
 
@@ -237,10 +294,8 @@ class AssistantController extends ChangeNotifier {
     recordingNote = false;
     await interrupt();
 
-    await _matchSttToLanguage(code);
     try {
-      await stt.loadModel(await _installDirFor(ModelKind.stt),
-          language: AppLanguages.byCode(code).whisper);
+      await _loadStt();
     } catch (e) {
       log('STT reload failed: $e');
     }
@@ -287,29 +342,38 @@ class AssistantController extends ChangeNotifier {
   /// A wrong-language voice is never used — it would read gibberish.
   Future<void> _configureVoice(String code) async {
     deviceVoiceMissing = false;
-    if (!_settings.preferDeviceVoice) {
-      final sel = await ModelManager.instance.activeSpec(ModelKind.tts);
-      ModelSpec? pick = sel?.lang == code ? sel : null;
-      if (pick == null) {
-        for (final v in AppLanguages.voices(code)) {
-          if (await ModelManager.instance.isInstalled(v)) {
-            pick = v;
-            break;
-          }
+    if (_settings.preferDeviceVoice) {
+      try {
+        if (await tts.useDeviceVoice(code)) return;
+      } catch (e) {
+        log('Phone voice unavailable: $e');
+      }
+    }
+    final sel = await ModelManager.instance.activeSpec(ModelKind.tts);
+    ModelSpec? pick = sel?.lang == code ? sel : null;
+    if (pick == null) {
+      for (final v in AppLanguages.voices(code)) {
+        if (await ModelManager.instance.isInstalled(v)) {
+          pick = v;
+          break;
         }
       }
-      if (pick != null) {
-        try {
-          if (pick.id != sel?.id) {
-            await ModelManager.instance.select(ModelKind.tts, pick.id);
-          }
-          await tts.loadModel(await _installDirFor(ModelKind.tts));
-          log('Voice -> ${pick.name} (downloaded, $code)');
-          return;
-        } catch (e) {
-          log('Downloaded voice failed, using phone voice: $e');
+    }
+    if (pick != null) {
+      try {
+        if (pick.id != sel?.id) {
+          await ModelManager.instance.select(ModelKind.tts, pick.id);
         }
+        await tts.loadModel(await _installDirFor(ModelKind.tts));
+        log('Voice -> ${pick.name} (downloaded, $code)');
+        return;
+      } catch (e) {
+        log('Downloaded voice failed, using phone voice: $e');
       }
+    }
+    if (_settings.preferDeviceVoice) {
+      deviceVoiceMissing = true;
+      return;
     }
     try {
       final ok = await tts.useDeviceVoice(code);
@@ -449,6 +513,7 @@ class AssistantController extends ChangeNotifier {
 
   bool get canSend =>
       (state == AssistantState.ready || state == AssistantState.error) &&
+      !_openingMic &&
       !taskRunning &&
       !recordingNote &&
       !_generating &&
@@ -474,16 +539,21 @@ class AssistantController extends ChangeNotifier {
   }
 
   Future<void> startListening() async {
+    if (!canSend) return;
+    _openingMic = true;
     error = null;
     bool ok;
     try {
-      ok = await stt.startListening();
+      ok = await _startInput();
     } catch (e) {
-      _fail('Microphone', e);
+      _fail('Microphone', e, next: AssistantState.error);
       return;
+    } finally {
+      _openingMic = false;
     }
     if (!ok) {
-      state = AssistantState.ready;
+      state = AssistantState.error;
+      error = Strings.t('mic_denied');
       status = Strings.t('mic_denied');
       notifyListeners();
       return;
@@ -494,16 +564,25 @@ class AssistantController extends ChangeNotifier {
     unawaited(avatar.poke());
   }
 
-  Future<void> finishListening() async {
+  Future<void> finishListening({bool automatic = false}) async {
     if (state != AssistantState.listening) return;
+    final epoch = _inputEpoch;
     state = AssistantState.thinking;
     status = Strings.t('transcribing');
     notifyListeners();
-    String text;
+    String? text;
     try {
-      text = await stt.stopAndTranscribe();
+      text = await _finishInput(automatic: automatic);
     } catch (e) {
-      _fail('Transcribe', e);
+      if (epoch != _inputEpoch) return;
+      _fail('Transcribe', e, next: AssistantState.error);
+      return;
+    }
+    if (epoch != _inputEpoch) return;
+    if (text == null) {
+      state = AssistantState.listening;
+      status = Strings.t('listening');
+      notifyListeners();
       return;
     }
     if (text.isEmpty) {
@@ -516,6 +595,7 @@ class AssistantController extends ChangeNotifier {
   }
 
   Future<void> interrupt() async {
+    _inputEpoch++;
     _speechGen++; // drops queued sentences and stale enqueues
     _speechQueue.clear();
     await tts.stop();
@@ -777,12 +857,16 @@ class AssistantController extends ChangeNotifier {
 
   Future<bool> startVoiceNote() async {
     if (!canSend) return false;
+    _openingMic = true;
+    error = null;
     bool ok;
     try {
-      ok = await stt.startListening(autoStop: false);
+      ok = await _startInput(note: true);
     } catch (e) {
       _fail('Microphone', e);
       return false;
+    } finally {
+      _openingMic = false;
     }
     if (!ok) {
       status = Strings.t('mic_denied');
@@ -795,13 +879,20 @@ class AssistantController extends ChangeNotifier {
   }
 
   /// Stops recording, transcribes and saves a voice note. Returns its text.
-  Future<String?> stopVoiceNote() async {
-    if (!recordingNote) return null;
+  Future<String?> stopVoiceNote({bool automatic = false}) async {
+    if (!recordingNote || taskRunning) return null;
+    final epoch = _inputEpoch;
     taskRunning = true;
     status = Strings.t('transcribing');
     notifyListeners();
+    bool resumed = false;
     try {
-      final text = await stt.stopAndTranscribe();
+      final text = await _finishInput(automatic: automatic, note: true);
+      if (epoch != _inputEpoch) return null;
+      if (text == null) {
+        resumed = true;
+        return null;
+      }
       if (text.isEmpty) return '';
       final stamp = IstTime.now();
       await saveNote(text,
@@ -812,13 +903,15 @@ class AssistantController extends ChangeNotifier {
               '${stamp.minute.toString().padLeft(2, '0')}');
       return text;
     } catch (e) {
-      _fail('Transcribe', e);
+      if (epoch == _inputEpoch) _fail('Transcribe', e);
       return null;
     } finally {
-      recordingNote = false;
+      recordingNote = resumed;
       taskRunning = false;
-      if (state == AssistantState.ready) status = Strings.t('ready');
-      notifyListeners();
+      if (epoch == _inputEpoch) {
+        if (state == AssistantState.ready) status = Strings.t('ready');
+        notifyListeners();
+      }
     }
   }
 
@@ -1057,6 +1150,7 @@ class AssistantController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _inputEpoch++;
     _playbackSub?.cancel();
     unawaited(stt.dispose());
     unawaited(llm.unload());
