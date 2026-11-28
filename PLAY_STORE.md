@@ -205,3 +205,25 @@ processed on your device.
 Note: AI answers can be inaccurate. Use the "Report response" button on any
 reply to tell us about harmful or wrong output.
 ```
+
+## Automatic release from `main` (GitHub Actions)
+
+`.github/workflows/play-release.yml` builds a signed bundle on every push
+to `main` and uploads it to the **internal testing** track. Version code
+is `2005 + run number`. Add these repository secrets (GitHub → Settings →
+Environments → alpha → Add environment secret):
+
+| Secret | Value |
+|---|---|
+| `PLAY_SERVICE_ACCOUNT_JSON` | Full text of the service-account JSON key |
+| `ANDROID_KEYSTORE_BASE64` | `upload-keystore.jks` encoded as base64 |
+| `ANDROID_STORE_PASSWORD` | `storePassword` from `android/key.properties` |
+| `ANDROID_KEY_PASSWORD` | `keyPassword` from `android/key.properties` |
+| `ANDROID_KEY_ALIAS` | `keyAlias` from `android/key.properties` |
+
+Base64 of the keystore (PowerShell, copies to clipboard):
+`[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\Users\HP\upload-keystore.jks")) | Set-Clipboard`
+
+The service account must be invited in Play Console → Users and
+permissions with release permission for this app. Never commit the JSON
+key, the keystore or `key.properties`.

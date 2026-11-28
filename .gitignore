@@ -50,3 +50,11 @@ app.*.map.json
 # Built APKs (too large for git)
 *.apk
 *.apk.sha1
+
+# Release secrets and bundles: never commit
+*.aab
+*.jks
+*.keystore
+key.properties
+*service-account*.json
+flutter-play-deployment-*.json
