@@ -1,12 +1,19 @@
 # Builds a signed release bundle on every push to main and uploads it to
-# the Google Play "internal" testing track. Promote to production from
-# Play Console when a build is good. Secrets: see PLAY_STORE.md.
+# the Google Play closed testing track ("alpha"). Run it by hand from the
+# Actions tab to pick another track. Promote to production from Play
+# Console when a build is good. Secrets: see PLAY_STORE.md.
 name: Play Store release
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      track:
+        description: Play track (alpha = closed testing)
+        type: choice
+        default: alpha
+        options: [alpha, internal, beta, production]
 
 concurrency:
   group: play-release
@@ -89,13 +96,13 @@ jobs:
       - name: Build app bundle
         run: flutter build appbundle --release --build-number=$((2005 + GITHUB_RUN_NUMBER))
 
-      - name: Upload to Google Play (internal)
+      - name: Upload to Google Play
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.vimal.packetai
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
-          tracks: internal
+          tracks: ${{ inputs.track || 'alpha' }}
           status: completed
 
       - name: Remove signing key

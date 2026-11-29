@@ -209,7 +209,7 @@ reply to tell us about harmful or wrong output.
 ## Automatic release from `main` (GitHub Actions)
 
 `.github/workflows/play-release.yml` builds a signed bundle on every push
-to `main` and uploads it to the **internal testing** track. Version code
+to `main` and uploads it to the **closed testing (alpha)** track (run it by hand from the Actions tab to choose another track). Version code
 is `2005 + run number`. Add these repository secrets (GitHub → Settings →
 Environments → alpha → Add environment secret):
 
