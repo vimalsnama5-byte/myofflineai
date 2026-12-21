@@ -53,6 +53,8 @@ const Map<String, String> kStringsEn = {
   'model_setup': 'Model setup',
   'model_setup_sub': 'Re-open the download screen',
   'debug_logs': 'Debug logs',
+  'licences': 'Open-source licences',
+  'licences_sub': 'Source code, GPL notice and voice credits',
   'about':
       'Packet AI runs fully offline: Whisper.cpp for listening, llama.cpp for thinking, Piper for speaking, and a GLB avatar rendered by Filament.',
   'no_offline_voice':

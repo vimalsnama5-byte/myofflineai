@@ -11,6 +11,7 @@ import 'package:thermion_flutter/thermion_flutter.dart'
         ThermionFlutterOptions,
         ThermionFlutterPlugin;
 
+import 'services/app_licenses.dart';
 import 'services/app_settings.dart';
 import 'services/memory_service.dart';
 import 'services/model_manager.dart';
@@ -23,6 +24,7 @@ import 'ui/setup_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppLicenses.register();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   sherpa.initBindings();
   // Alpha-preserving Android texture path so the avatar viewport can be

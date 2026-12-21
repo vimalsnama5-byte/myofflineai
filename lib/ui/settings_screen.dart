@@ -9,6 +9,7 @@ import '../services/strings.dart';
 import 'model_list_page.dart';
 import 'setup_screen.dart';
 import 'language_page.dart';
+import 'licenses_page.dart';
 
 /// Settings tab: appearance, language, assistant behaviour, models, data.
 class SettingsPage extends StatefulWidget {
@@ -290,6 +291,13 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => _LogsScreen(logs: c.logs),
             )),
+          ),
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: Text(Strings.t('licences')),
+            subtitle: Text(Strings.t('licences_sub')),
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const OpenSourcePage())),
           ),
           Padding(
             padding: const EdgeInsets.all(16),
