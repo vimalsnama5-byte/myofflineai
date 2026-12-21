@@ -133,5 +133,31 @@ under the Llama 3.2 Community License, Copyright © Meta Platforms, Inc.
 The realistic 3D avatar comes from
 [TalkingHead](https://github.com/met4citizen/TalkingHead).
 
+Voices licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+
+- **Tamil (Rasa):** [female](https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium)
+  and [male](https://huggingface.co/tinisoft/piper-ta_IN-rasa_male-medium)
+  voices by tinisoft, trained on the
+  [Rasa dataset](https://huggingface.co/datasets/ai4bharat/Rasa) by AI4Bharat.
+- **French (Siwis):** [Piper voice](https://huggingface.co/rhasspy/piper-voices)
+  trained on the
+  [SIWIS French Speech Synthesis Database](https://datashare.ed.ac.uk/handle/10283/2353)
+  by Yamagishi, Honnet, Garner and Lazaridis (2017).
+
 Developed by [vimalsnama5-byte](https://github.com/vimalsnama5-byte), with
 Claude Code as an AI pair programmer.
+
+## Licence
+
+Packet AI is free software under the
+[GNU General Public License v3.0](LICENSE). You may use, study, change and
+share it. If you distribute the app or a modified version, you must make the
+source available under the same licence.
+
+The app includes [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+(GPL-3.0-or-later) through sherpa-onnx. Other dependencies keep their own
+licences.
+
+Downloadable models and voices are **not** covered by this licence. Some voices
+are limited to research or non-commercial use, so check a voice's terms before
+using it in your own project.
