@@ -137,7 +137,7 @@ const Map<String, String> kStringsZh = {
   'theme_system': '系统',
   'theme_light': '浅色',
   'theme_dark': '深色',
-  'show_avatar': '聊天中显示 3D 虚拟形象',
+  'show_avatar': '聊天中显示虚拟形象',
   'show_avatar_sub': '带口型同步的说话形象',
   'avatar_reopen': '形象已更改——切换开关以重新加载',
   'no_avatar': '尚未下载虚拟形象。\n设置 → 模型设置 → 下载一个（Maya 口型同步最佳）。',

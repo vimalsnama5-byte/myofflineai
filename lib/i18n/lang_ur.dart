@@ -144,7 +144,7 @@ const Map<String, String> kStringsUr = {
   'theme_system': 'سسٹم',
   'theme_light': 'لائٹ',
   'theme_dark': 'ڈارک',
-  'show_avatar': 'چیٹ میں 3D اوتار',
+  'show_avatar': 'چیٹ میں اوتار',
   'show_avatar_sub': 'لپ سنک کے ساتھ بولنے والا اوتار',
   'avatar_reopen': 'اوتار بدل گیا — دوبارہ لوڈ کے لیے ٹوگل کریں',
   'no_avatar':

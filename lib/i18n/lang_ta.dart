@@ -145,7 +145,7 @@ const Map<String, String> kStringsTa = {
   'theme_system': 'சிஸ்டம்',
   'theme_light': 'வெளிச்சம்',
   'theme_dark': 'இருள்',
-  'show_avatar': 'உரையாடலில் 3D அவதார்',
+  'show_avatar': 'உரையாடலில் அவதார்',
   'show_avatar_sub': 'உதட்டு அசைவுடன் பேசும் அவதார்',
   'avatar_reopen': 'அவதார் மாற்றப்பட்டது — மீண்டும் ஏற்ற அவதாரை அணைத்து இயக்கவும்',
   'no_avatar':
@@ -177,7 +177,7 @@ const Map<String, String> kStringsTa = {
   'report_other': 'வேறு ஏதாவது',
   'report_copied': 'மின்னஞ்சல் செயலி இல்லை — புகார் நகலெடுக்கப்பட்டது',
   'avatar_style': 'அவதார் வகை',
-  'avatar_style_2d': '2D (Papagayo உதட்டு ஒத்திசைவு)',
+  'avatar_style_2d': 'பச்சை உதவியாளர்',
   'avatar_style_3d': '3D மாடல் (பதிவிறக்கம்)',
   'avatar_view_sub': 'அரட்டை பலகத்தில் ஜூம் மற்றும் நிலை',
   'avatar_zoom': 'ஜூம்',

@@ -143,7 +143,7 @@ const Map<String, String> kStringsAr = {
   'theme_system': 'النظام',
   'theme_light': 'فاتح',
   'theme_dark': 'داكن',
-  'show_avatar': 'شخصية ثلاثية الأبعاد في المحادثة',
+  'show_avatar': 'الشخصية في المحادثة',
   'show_avatar_sub': 'شخصية ناطقة مع مزامنة الشفاه',
   'avatar_reopen': 'تغيّرت الشخصية — بدّل المفتاح لإعادة تحميلها',
   'no_avatar':

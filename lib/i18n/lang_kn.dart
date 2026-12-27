@@ -145,7 +145,7 @@ const Map<String, String> kStringsKn = {
   'theme_system': 'ಸಿಸ್ಟಮ್',
   'theme_light': 'ಲೈಟ್',
   'theme_dark': 'ಡಾರ್ಕ್',
-  'show_avatar': 'ಚಾಟ್‌ನಲ್ಲಿ 3D ಅವತಾರ್',
+  'show_avatar': 'ಚಾಟ್‌ನಲ್ಲಿ ಅವತಾರ್',
   'show_avatar_sub': 'ಲಿಪ್ ಸಿಂಕ್ ಹೊಂದಿರುವ ಮಾತನಾಡುವ ಅವತಾರ್',
   'avatar_reopen': 'ಅವತಾರ್ ಬದಲಾಗಿದೆ — ಮತ್ತೆ ಲೋಡ್ ಮಾಡಲು ಟಾಗಲ್ ಮಾಡಿ',
   'no_avatar':

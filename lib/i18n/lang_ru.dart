@@ -144,7 +144,7 @@ const Map<String, String> kStringsRu = {
   'theme_system': 'Системная',
   'theme_light': 'Светлая',
   'theme_dark': 'Тёмная',
-  'show_avatar': '3D-аватар в чате',
+  'show_avatar': 'Аватар в чате',
   'show_avatar_sub': 'Говорящий аватар с синхронизацией губ',
   'avatar_reopen': 'Аватар изменён — переключите для перезагрузки',
   'no_avatar':

@@ -22,7 +22,7 @@ class AppSettings extends ChangeNotifier {
   /// Animated vector background behind every page.
   bool animatedBackground = true;
 
-  /// '2d' = drawn Papagayo avatar (default), '3d' = downloaded GLB/VRM.
+  /// '2d' = drawn green assistant (default), '3d' = downloaded GLB/VRM.
   String avatarStyle = '2d';
   bool get avatar3d => avatarStyle == '3d';
   bool useKnowledge = true;
@@ -57,6 +57,17 @@ class AppSettings extends ChangeNotifier {
     avatarDy = double.tryParse(await _m.getPref('avatarDy') ?? '') ?? 0.0;
     responseStyle = await _m.getPref('responseStyle') ?? 'balanced';
     customInstructions = await _m.getPref('customInstructions') ?? '';
+    await _adoptGreenAssistant();
+  }
+
+  /// One time per install: moves phones that saved the 3D avatar (and its
+  /// framing) to the green assistant. Choosing 3D again afterwards sticks.
+  Future<void> _adoptGreenAssistant() async {
+    if (await _m.getPref('greenAssistant') == '1') return;
+    await setAvatarStyle('2d');
+    await setAvatarZoom(1);
+    await setAvatarOffset(0, 0);
+    await _m.setPref('greenAssistant', '1');
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {

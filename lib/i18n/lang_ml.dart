@@ -145,7 +145,7 @@ const Map<String, String> kStringsMl = {
   'theme_system': 'സിസ്റ്റം',
   'theme_light': 'ലൈറ്റ്',
   'theme_dark': 'ഡാര്‍ക്ക്',
-  'show_avatar': 'ചാറ്റില്‍ 3D അവതാര്‍',
+  'show_avatar': 'ചാറ്റില്‍ അവതാര്‍',
   'show_avatar_sub': 'ലിപ് സിംക് ഉള്ള സംസാരിക്കുന്ന അവതാര്‍',
   'avatar_reopen': 'അവതാര്‍ മാറി — വീണ്ടും ലോഡ് ചെയ്യാൻ ടോഗിൾ ചെയ്യുക',
   'no_avatar':
