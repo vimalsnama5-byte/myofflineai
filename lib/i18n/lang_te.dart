@@ -145,7 +145,7 @@ const Map<String, String> kStringsTe = {
   'theme_system': 'సిస్టమ్',
   'theme_light': 'లైట్',
   'theme_dark': 'డార్క్',
-  'show_avatar': 'చాట్‌లో 3D అవతార్',
+  'show_avatar': 'చాట్‌లో అవతార్',
   'show_avatar_sub': 'లిప్ సింక్‌తో మాట్లాడే అవతార్',
   'avatar_reopen': 'అవతార్ మారింది — మళ్ళీ లోడ్ చేయడానికి టాగుల్ చేయండి',
   'no_avatar':

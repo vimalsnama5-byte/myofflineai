@@ -144,7 +144,7 @@ const Map<String, String> kStringsHi = {
   'theme_system': 'सिस्टम',
   'theme_light': 'लाइट',
   'theme_dark': 'डार्क',
-  'show_avatar': 'चैट में 3D अवतार',
+  'show_avatar': 'चैट में अवतार',
   'show_avatar_sub': 'लिप-सिंक के साथ बोलने वाला अवतार',
   'avatar_reopen': 'अवतार बदला — फिर से लोड करने के लिए टॉगल करें',
   'phone_voice': 'फ़ोन की आवाज़ इस्तेमाल करें',
@@ -160,7 +160,7 @@ const Map<String, String> kStringsHi = {
   'report_other': 'कुछ और',
   'report_copied': 'कोई मेल ऐप नहीं मिला — रिपोर्ट क्लिपबोर्ड पर कॉपी की गई',
   'avatar_style': 'अवतार शैली',
-  'avatar_style_2d': '2D (Papagayo लिप सिंक)',
+  'avatar_style_2d': 'ग्रीन असिस्टेंट',
   'avatar_style_3d': '3D मॉडल (डाउनलोड)',
   'no_avatar':
       'कोई अवतार डाउनलोड नहीं है।\nसेटिंग्स → मॉडल सेटअप → एक डाउनलोड करें (Maya में सबसे अच्छा लिप-सिंक है)।',

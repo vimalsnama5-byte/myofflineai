@@ -144,7 +144,7 @@ const Map<String, String> kStringsEs = {
   'theme_system': 'Sistema',
   'theme_light': 'Claro',
   'theme_dark': 'Oscuro',
-  'show_avatar': 'Avatar 3D en el chat',
+  'show_avatar': 'Avatar en el chat',
   'show_avatar_sub': 'Avatar parlante con sincronización labial',
   'avatar_reopen': 'Avatar cambiado — actívalo para recargarlo',
   'no_avatar':

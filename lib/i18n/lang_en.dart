@@ -155,7 +155,7 @@ const Map<String, String> kStringsEn = {
   'theme_system': 'System',
   'theme_light': 'Light',
   'theme_dark': 'Dark',
-  'show_avatar': '3D avatar in chat',
+  'show_avatar': 'Avatar in chat',
   'show_avatar_sub': 'Speaking avatar with lip sync',
   'avatar_reopen': 'Avatar changed — toggle the avatar to reload it',
   'no_avatar':
@@ -190,7 +190,7 @@ const Map<String, String> kStringsEn = {
   'report_other': 'Something else',
   'report_copied': 'No mail app found — report copied to clipboard',
   'avatar_style': 'Avatar style',
-  'avatar_style_2d': '2D (Papagayo lip sync)',
+  'avatar_style_2d': 'Green assistant',
   'avatar_style_3d': '3D model (download)',
   'avatar_view': 'Avatar view',
   'avatar_view_sub': 'Zoom and position in the chat panel',

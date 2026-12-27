@@ -144,7 +144,7 @@ const Map<String, String> kStringsBn = {
   'theme_system': 'সিস্টেম',
   'theme_light': 'লাইট',
   'theme_dark': 'ডার্ক',
-  'show_avatar': 'চ্যাটে 3D অবতার',
+  'show_avatar': 'চ্যাটে অবতার',
   'show_avatar_sub': 'লিপ সিংকসহ কথা বলা অবতার',
   'avatar_reopen': 'অবতার বদলেছে — আবার লোড করতে টগল করুন',
   'no_avatar':

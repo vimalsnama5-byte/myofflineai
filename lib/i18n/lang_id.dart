@@ -144,7 +144,7 @@ const Map<String, String> kStringsId = {
   'theme_system': 'Sistem',
   'theme_light': 'Terang',
   'theme_dark': 'Gelap',
-  'show_avatar': 'Avatar 3D di obrolan',
+  'show_avatar': 'Avatar di obrolan',
   'show_avatar_sub': 'Avatar berbicara dengan sinkronisasi bibir',
   'avatar_reopen': 'Avatar berubah — alihkan untuk memuat ulang',
   'no_avatar':

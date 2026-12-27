@@ -144,7 +144,7 @@ const Map<String, String> kStringsMr = {
   'theme_system': 'सिस्टम',
   'theme_light': 'लाइट',
   'theme_dark': 'डार्क',
-  'show_avatar': 'चॅटमध्ये 3D अवतार',
+  'show_avatar': 'चॅटमध्ये अवतार',
   'show_avatar_sub': 'लिप सिंकसह बोलणारा अवतार',
   'avatar_reopen': 'अवतार बदलला — पुन्हा लोड करण्यासाठी टॉगल करा',
   'no_avatar':
